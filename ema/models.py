@@ -163,6 +163,8 @@ class Task(Base):
     organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     title: Mapped[str] = mapped_column(String(240), nullable=False)
+    # Nullable for additive migration of existing MariaDB installations.
+    description: Mapped[str | None] = mapped_column(Text, default="", nullable=True)
     due_at: Mapped[datetime | None] = mapped_column(DateTime)
     done: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     __table_args__ = (Index("ix_task_org", "organization_id"),)
