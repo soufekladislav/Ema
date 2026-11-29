@@ -1,0 +1,35 @@
+
+/* EMA task/project workspace: same Poppins and palette as the existing shell. */
+.ema-project-card-top,.ema-project-card-actions,.ema-project-workspace-nav,
+.ema-project-task-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ema-project-card-top{justify-content:space-between}
+.ema-project-hub-card{display:flex;flex-direction:column;gap:7px}
+.ema-project-hub-card h3{margin:0}
+.ema-project-hub-card h3 a:hover{text-decoration:underline}
+.ema-project-hub-card p{margin:0 0 8px}
+.ema-project-card-actions{margin-top:auto}
+.ema-project-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:17px 0}
+.ema-project-summary .panel{display:grid;align-content:center;gap:6px;margin:0;padding:16px}
+.ema-project-summary strong{font-size:20px;line-height:1.3}
+.ema-project-task-row,.ema-task-list-row{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:14px 0;border-bottom:1px solid var(--line,#e1e6dd)}
+.ema-project-task-body{flex:1;min-width:0;overflow-wrap:anywhere}
+.ema-project-task-body strong{display:block}
+.ema-task-description{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0 9px;color:var(--ink,#192219);font-size:12px}
+.ema-project-task-controls{justify-content:flex-end;align-items:flex-start}
+.ema-project-task-controls form{margin:0}
+.ema-task-edit{min-width:0}
+.ema-task-edit>summary,.ema-project-settings>summary{cursor:pointer;font-size:12px;font-weight:700;list-style-position:inside;padding:8px 10px;border:1px solid var(--line,#e1e6dd);background:#fff;border-radius:10px}
+.ema-task-edit[open]>summary{margin-bottom:10px}
+.ema-task-edit>.formstack,.ema-task-edit>form{min-width:245px;padding:9px 0}
+.ema-task-edit input,.ema-task-edit select,.ema-task-edit textarea,.ema-project-settings input,.ema-project-settings textarea{width:100%}
+.ema-project-settings>summary{margin-bottom:9px}
+.ema-project-settings>form{max-width:720px;margin:10px 0 20px}
+@media (max-width:900px){.ema-project-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:650px){
+ .ema-project-task-row,.ema-task-list-row{flex-direction:column;gap:10px}
+ .ema-project-task-controls{justify-content:flex-start;width:100%}
+ .ema-project-task-controls .ema-task-edit{flex:1 1 100%;width:100%}
+ .ema-project-task-controls .ema-task-edit form{min-width:0;width:100%}
+ .ema-project-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ema-project-workspace-nav a{flex:1 1 auto}
+}
