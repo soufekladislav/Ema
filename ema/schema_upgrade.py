@@ -100,6 +100,16 @@ def upgrade_schema(engine):
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE projects ADD COLUMN kind VARCHAR(20) NOT NULL DEFAULT 'other'"))
             applied.append("projects.kind")
+    inspector = inspect(engine)
+    if inspector.has_table("tasks"):
+        task_columns = {col["name"] for col in inspector.get_columns("tasks")}
+        if "description" not in task_columns:
+            # Nullable TEXT is portable across MariaDB versions; existing task
+            # IDs, statuses, deadlines and project links stay unchanged.
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE tasks ADD COLUMN description TEXT NULL"))
+                conn.execute(text("UPDATE tasks SET description = '' WHERE description IS NULL"))
+            applied.append("tasks.description")
     # Backfill historical CSV metadata into the new provenance table.
     # This is repeatable and does not modify any existing contact payload.
     if inspect(engine).has_table("contacts"):
