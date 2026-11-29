@@ -2355,6 +2355,21 @@ def create_app(test_config=None):
                           project_open_tasks=sum(not t.done for t in rows),
                           today=now().date())
 
+    @app.post("/project/<int:project_id>/edit")
+    @login_required
+    def edit_project_details(project_id):
+        project = project_or_403(project_id, write=True)
+        kind = field("kind", 20) or "other"
+        if kind not in PROJECT_KINDS:
+            abort(400, description="Neplatný typ projektu")
+        project.name = required("name", 190)
+        project.description = field("description", 5000)
+        project.kind = kind
+        audit("project.edit", project.id, project.organization_id)
+        g.db.commit()
+        flash("Projekt upraven", "success")
+        return redirect(url_for("project_detail", project_id=project_id))
+
     @app.post("/project/<int:project_id>/status")
     @login_required
     def change_project_status(project_id):
