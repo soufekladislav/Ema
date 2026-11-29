@@ -1,10 +1,13 @@
 {% extends 'base.html' %}
-{% block title %}{{ {'mail':'E-maily','projects':'Projekty','database':'Databáze klientů','tasks':'Úkoly','account':'Nastavení účtu'}.get(section, 'EMA') }} • Ema{% endblock %}
+{% block title %}{{ {'mail':'E-maily','projects':'Projekty','project':'Detail projektu','database':'Databáze klientů','tasks':'Úkoly','account':'Nastavení účtu'}.get(section, 'EMA') }} • Ema{% endblock %}
 {% block content %}
 {% if section not in ('mail', 'compose') %}<div class="ema-hub-head">
   {% if section == 'projects' %}
     <span class="eyebrow">PROJEKTY</span><h1>Moje projekty</h1>
     <p>Všechny dostupné projekty bez ohledu na firmu. Projekt určuje kontext chatu, komunikace a obchodních úkolů.</p>
+  {% elif section == 'project' %}
+    <span class="eyebrow">PROJEKT · {{ project_org_names.get(project.organization_id, '') }}</span><h1>{{ project.name }}</h1>
+    <p>{{ project.description or 'Projekt zatím nemá popis.' }}</p>
   {% elif section == 'mail' %}
     <span class="eyebrow">KOMUNIKACE</span><h1>E-maily</h1>
     <p>Souhrnný inbox všech schránek, ke kterým máš oprávnění. Zprávy zůstávají uložené u svých poštovních účtů a firem.</p>
@@ -75,12 +78,122 @@
   {% else %}<div class="card panel"><h3>Nejdřív založ firmu</h3><p>Projekty patří firmám kvůli správě přístupů a účetnictví.</p><a class="btn primary" href="{{ url_for('account_hub') }}">Založit první firmu</a></div>{% endif %}
   <div class="ema-global-cards">
     {% for p in projects %}
-    <a class="card panel ema-project-hub-card" href="{{ url_for('home', project=p.id) }}">
-      <span class="status">{{ p.status }}</span><h3>{{ p.name }}</h3><small>{{ {'shop':'E-shop','campaign':'Kampaň','development':'Vývoj','other':'Projekt'}.get(p.kind, 'Projekt') }}</small><p>{{ p.description[:180] if p.description else 'Projekt bez popisu.' }}</p>
-      <small>{{ project_org_names.get(p.organization_id, '') }}</small><span class="link">Chat s Emou nad projektem →</span>
-    </a>
+    {% set stats = project_task_stats.get(p.id, {'total': 0, 'open': 0}) %}
+    <div class="card panel ema-project-hub-card">
+      <div class="ema-project-card-top"><span class="status">{{ p.status }}</span><span class="small muted">{{ project_org_names.get(p.organization_id, '') }}</span></div>
+      <h3><a href="{{ url_for('project_detail', project_id=p.id) }}">{{ p.name }}</a></h3>
+      <p class="small muted">{{ {'shop':'E-shop','campaign':'Kampaň','development':'Vývoj','other':'Projekt'}.get(p.kind, 'Projekt') }}</p>
+      <p>{{ p.description[:180] if p.description else 'Projekt bez popisu.' }}</p>
+      <p class="small"><strong>{{ stats.open }}</strong> otevřených úkolů · {{ stats.total }} celkem</p>
+      <div class="ema-project-card-actions">
+        <a class="btn primary" href="{{ url_for('project_detail', project_id=p.id) }}">Otevřít projekt</a>
+        <a class="btn" href="{{ url_for('home', project=p.id) }}">Chat s Emou</a>
+      </div>
+    </div>
     {% else %}<div class="card panel"><h3>Zatím žádné projekty</h3><p>Jakmile založíš první projekt nebo dostaneš pozvánku, zobrazí se tady.</p></div>{% endfor %}
   </div>
+{% elif section == 'project' %}
+  <nav class="ema-project-workspace-nav" aria-label="Pracovní nástroje projektu">
+    <a class="btn" href="{{ url_for('project_hub') }}">Zpět na projekty</a>
+    <a class="btn" href="{{ url_for('home', project=project.id) }}">Chat s Emou nad projektem</a>
+    <a class="btn" href="{{ url_for('project_chat', project_id=project.id) }}">Poznámky týmu</a>
+    <a class="btn" href="#ema-project-tasks">Úkoly</a>
+  </nav>
+  <div class="ema-project-summary">
+    <div class="card panel"><span class="small muted">Stav</span><strong>{{ {'planning':'Plánování','active':'Aktivní','paused':'Pozastaveno','completed':'Dokončeno'}.get(project.status, project.status) }}</strong></div>
+    <div class="card panel"><span class="small muted">Typ</span><strong>{{ {'shop':'E-shop','campaign':'Kampaň','development':'Vývoj','other':'Projekt'}.get(project.kind, 'Projekt') }}</strong></div>
+    <div class="card panel"><span class="small muted">Otevřené úkoly</span><strong>{{ project_open_tasks }}</strong><span class="small muted">{{ tasks|length }} zobrazených celkem</span></div>
+    <div class="card panel"><span class="small muted">Obchodní příležitosti</span><strong>{{ project_opportunities|length }}</strong></div>
+  </div>
+  <div class="card panel" id="ema-project-tasks">
+    <div class="ema-card-head"><h3>Úkoly projektu</h3><a class="btn small-btn" href="{{ url_for('task_hub') }}">Všechny úkoly</a></div>
+    {% if can_edit_project %}
+    <details class="ema-task-edit">
+      <summary>+ Nový úkol v projektu</summary>
+      <form class="formstack" method="post" action="{{ url_for('create_task_hub') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="organization_id" value="{{ project.organization_id }}">
+        <input type="hidden" name="project_id" value="{{ project.id }}">
+        <input type="hidden" name="return_project" value="{{ project.id }}">
+        <label>Název úkolu<input name="title" maxlength="240" required></label>
+        <label>Popis úkolu<textarea name="description" rows="3" maxlength="5000"></textarea></label>
+        <label>Termín<input name="due" type="date"></label>
+        <button class="btn primary" type="submit">Přidat úkol</button>
+      </form>
+    </details>
+    {% endif %}
+    {% for t in tasks %}
+    <div class="ema-project-task-row">
+      <div class="ema-project-task-body">
+        <strong class="{{ 'strike' if t.done else '' }}">{{ t.title }}</strong>
+        {% if t.description %}<p class="ema-task-description">{{ t.description }}</p>{% endif %}
+        <span class="small muted">{{ 'Dokončeno' if t.done else 'Otevřeno' }} · {{ t.due_at.strftime('%d.%m.%Y') if t.due_at else 'Bez termínu' }}</span>
+      </div>
+      {% if can_edit_project %}
+      <div class="ema-project-task-controls">
+        <details class="ema-task-edit">
+          <summary>Upravit</summary>
+          <form method="post" action="{{ url_for('edit_task_hub', task_id=t.id) }}" class="formstack">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="project_id" value="{{ project.id }}">
+            <input type="hidden" name="return_project" value="{{ project.id }}">
+            <label>Název<input name="title" maxlength="240" value="{{ t.title }}" required></label>
+            <label>Popis<textarea name="description" rows="3" maxlength="5000">{{ t.description or '' }}</textarea></label>
+            <label>Termín<input name="due" type="date" value="{{ t.due_at.strftime('%Y-%m-%d') if t.due_at else '' }}"></label>
+            <button type="submit" class="btn primary">Uložit změny</button>
+          </form>
+        </details>
+        <form method="post" action="{{ url_for('toggle_task_hub', task_id=t.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="return_project" value="{{ project.id }}">
+          <button type="submit" class="btn small-btn">{{ 'Znovu otevřít' if t.done else 'Dokončit' }}</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+    {% else %}<p class="muted">V tomto projektu zatím nejsou žádné úkoly.</p>{% endfor %}
+  </div>
+  <div class="card panel">
+    <h3>Obchodní příležitosti projektu</h3>
+    {% for o in project_opportunities %}
+      <div class="list-row"><strong>{{ o.title }}</strong><span class="status">{{ o.stage }}</span></div>
+    {% else %}<p class="muted">Zatím žádné propojené obchodní příležitosti.</p>{% endfor %}
+  </div>
+  {% if can_edit_project %}
+  <details class="card panel ema-project-settings"><summary>Upravit informace o projektu</summary>
+    <form class="formstack" method="post" action="{{ url_for('edit_project_details', project_id=project.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Název projektu<input name="name" maxlength="190" value="{{ project.name }}" required></label>
+      <label>Popis projektu<textarea name="description" maxlength="5000" rows="4">{{ project.description or '' }}</textarea></label>
+      <label>Typ projektu<select name="kind">
+        {% for val, lbl in [('other','Projekt'),('shop','E-shop'),('campaign','Kampaň'),('development','Vývoj')] %}
+        <option value="{{ val }}" {{ 'selected' if project.kind == val else '' }}>{{ lbl }}</option>
+        {% endfor %}
+      </select></label>
+      <button class="btn primary" type="submit">Uložit projekt</button>
+    </form>
+  </details>
+  {% endif %}
+  {% if can_manage %}
+  <details class="card panel ema-project-settings"><summary>Správa projektu a přístupů</summary>
+    <form class="formstack" method="post" action="{{ url_for('change_project_status', project_id=project.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Stav projektu<select name="status">
+        {% for val, lbl in [('planning','Plánování'),('active','Aktivní'),('paused','Pozastaveno'),('completed','Dokončeno')] %}
+        <option value="{{ val }}" {{ 'selected' if project.status == val else '' }}>{{ lbl }}</option>
+        {% endfor %}
+      </select></label>
+      <button class="btn" type="submit">Uložit stav</button>
+    </form>
+    <p class="small muted">Přístup do projektu automaticky neuděluje právo číst firemní e-maily nebo CRM.</p>
+    <form class="formstack" method="post" action="{{ url_for('invite_to_project', project_id=project.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>E-mail existujícího uživatele<input type="email" name="email" required></label>
+      <label>Role<select name="role"><option value="viewer">Pozorovatel</option><option value="editor">Editor</option><option value="manager">Manažer</option></select></label>
+      <button class="btn" type="submit">Přidat nebo upravit přístup</button>
+    </form>
+  </details>
+  {% endif %}
 {% elif section == 'mail' %}
   <div class="ema-mail-v1">
     <div class="ema-mail-v1-topbar">
