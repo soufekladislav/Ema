@@ -1822,12 +1822,42 @@ def create_app(test_config=None):
             "success")
         return redirect(url_for("database_hub"))
 
+    def task_due_from_form():
+        raw_due = field("due", 10)
+        try:
+            return datetime.strptime(raw_due, "%Y-%m-%d") if raw_due else None
+        except ValueError:
+            abort(400, description="Neplatný termín úkolu")
+
+    def task_write_access(task):
+        """Project editor may update only their project, not the whole company."""
+        if task.project_id:
+            project_or_403(task.project_id, write=True)
+        else:
+            try:
+                organization_access(g.db, g.user.id, task.organization_id, write=True)
+            except Forbidden:
+                abort(403)
+
+    def task_redirect(task):
+        requested = positive_id("return_project")
+        if requested and task.project_id == requested:
+            return redirect(url_for("project_detail", project_id=requested))
+        return redirect(url_for("task_hub"))
+
     @app.get("/tasks")
     @login_required
     def task_hub():
         ctx, orgs, projects = current_scope()
         tasks = visible_tasks(g.db, orgs, projects)
         editable = set()
+        writable_projects = set()
+        for project in projects:
+            try:
+                project_access(g.db, g.user.id, project.id, write=True)
+                writable_projects.add(project.id)
+            except Forbidden:
+                continue
         for task in tasks:
             try:
                 if task.project_id:
@@ -1838,7 +1868,8 @@ def create_app(test_config=None):
             except Forbidden:
                 continue
         return render_hub("tasks", tasks=tasks, eligible_orgs=orgs, projects=projects,
-                          editable_task_ids=editable,
+                          editable_task_ids=editable, writable_project_ids=writable_projects,
+                          writable_org_ids={o.id for o in orgs},
                           project_lookup={p.id:p for p in ctx["accessible_projects"]},
                           today=now().date())
 
@@ -1849,26 +1880,57 @@ def create_app(test_config=None):
         project_id = positive_id("project_id")
         if not org_id:
             abort(400, description="Vyberte firmu")
-        try:
-            organization_access(g.db, g.user.id, org_id, write=True)
-        except Forbidden:
-            abort(403)
+        if field("project_id", 20) and not project_id:
+            abort(400, description="Neplatný projekt")
         if project_id:
-            proj = g.db.get(Project, project_id)
-            if not proj or proj.organization_id != org_id:
+            project = project_or_403(project_id, write=True)
+            if project.organization_id != org_id:
                 abort(400, description="Projekt nepatří vybrané firmě")
-        raw_due = field("due", 10)
-        try:
-            due = datetime.strptime(raw_due, "%Y-%m-%d") if raw_due else None
-        except ValueError:
-            abort(400)
+        else:
+            try:
+                organization_access(g.db, g.user.id, org_id, write=True)
+            except Forbidden:
+                abort(403)
         task = Task(organization_id=org_id, project_id=project_id,
-                    title=required("title", 240), due_at=due)
+                    title=required("title", 240),
+                    description=field("description", 5000),
+                    due_at=task_due_from_form())
         g.db.add(task)
-        audit("task.create", task.title, org_id)
+        g.db.flush()
+        audit("task.create", task.id, org_id)
         g.db.commit()
         flash("Úkol uložen", "success")
-        return redirect(url_for("task_hub"))
+        return task_redirect(task)
+
+    @app.post("/tasks/<int:task_id>/edit")
+    @login_required
+    def edit_task_hub(task_id):
+        task = g.db.get(Task, task_id)
+        if task is None:
+            abort(404)
+        task_write_access(task)
+        requested = field("project_id", 20)
+        target_id = positive_id("project_id")
+        if requested and not target_id:
+            abort(400, description="Neplatný projekt")
+        if target_id:
+            target = project_or_403(target_id, write=True)
+            if target.organization_id != task.organization_id:
+                abort(400, description="Projekt nepatří firmě úkolu")
+        else:
+            # Project-only editors may not expose a task as company-wide.
+            try:
+                organization_access(g.db, g.user.id, task.organization_id, write=True)
+            except Forbidden:
+                abort(403)
+        task.title = required("title", 240)
+        task.description = field("description", 5000)
+        task.due_at = task_due_from_form()
+        task.project_id = target_id
+        audit("task.edit", task.id, task.organization_id)
+        g.db.commit()
+        flash("Úkol upraven", "success")
+        return task_redirect(task)
 
     @app.post("/tasks/<int:task_id>/toggle")
     @login_required
@@ -1876,17 +1938,11 @@ def create_app(test_config=None):
         task = g.db.get(Task, task_id)
         if not task:
             abort(404)
-        try:
-            if task.project_id:
-                project_or_403(task.project_id, write=True)
-            else:
-                organization_access(g.db, g.user.id, task.organization_id, write=True)
-        except Forbidden:
-            abort(403)
+        task_write_access(task)
         task.done = not task.done
         audit("task.toggle", task_id, task.organization_id)
         g.db.commit()
-        return redirect(url_for("task_hub"))
+        return task_redirect(task)
 
     @app.get("/account")
     @login_required
@@ -2351,7 +2407,13 @@ def create_app(test_config=None):
             due_at = datetime.strptime(due, "%Y-%m-%d") if due else None
         except ValueError:
             abort(400)
-        g.db.add(Task(organization_id=org_id, project_id=pid, title=required("title", 240), due_at=due_at))
+        try:
+            organization_access(g.db, g.user.id, org_id, write=True)
+        except Forbidden:
+            abort(403)
+        g.db.add(Task(organization_id=org_id, project_id=pid,
+                      title=required("title", 240),
+                      description=field("description", 5000), due_at=due_at))
         audit("task.create", "", org_id)
         g.db.commit()
         return redirect(url_for("tasks", org_id=org_id))
