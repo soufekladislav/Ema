@@ -550,26 +550,56 @@
   <details class="card panel ema-new-inline"><summary>+ Nový úkol</summary>
     <form method="post" action="{{ url_for('create_task_hub') }}" class="formstack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Úkol<input name="title" maxlength="240" required></label>
+      <label>Název úkolu<input name="title" maxlength="240" required></label>
+      <label>Popis úkolu<textarea name="description" rows="3" maxlength="5000"></textarea></label>
       <label>Firma / vlastník dat<select name="organization_id" required>{% for o in eligible_orgs %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></label>
       <label>Projekt (volitelné)<select name="project_id"><option value="">Firemní úkol bez projektu</option>{% for p in projects %}<option value="{{ p.id }}">{{ p.name }} ({{ project_org_names.get(p.organization_id, '') }})</option>{% endfor %}</select></label>
-      <p class="small muted">Pokud vybereš projekt, musí patřit firmě uvedené ve formuláři.</p>
-      <label>Deadline<input name="due" type="date"></label><button class="btn primary">Vytvořit úkol</button>
+      <p class="small muted">Při výběru projektu musí firma odpovídat firmě projektu.</p>
+      <label>Termín<input name="due" type="date"></label>
+      <button class="btn primary" type="submit">Vytvořit úkol</button>
     </form>
   </details>
   {% endif %}
   <div class="card panel"><h3>Seznam úkolů</h3>
     {% for t in tasks %}
-      <div class="list-row ema-task-row">
-        <div><strong class="{{ 'strike' if t.done else '' }}">{{ t.title }}</strong>
-          <div class="small muted">{{ project_lookup[t.project_id].name if t.project_id and t.project_id in project_lookup else 'Firemní úkol' }} · {{ orgs|selectattr('id','equalto',t.organization_id)|map(attribute='name')|first|default('Projekt') }}</div>
+      <div class="ema-task-list-row">
+        <div class="ema-project-task-body">
+          <strong class="{{ 'strike' if t.done else '' }}">{{ t.title }}</strong>
+          {% if t.description %}<p class="ema-task-description">{{ t.description }}</p>{% endif %}
+          <div class="small muted">
+            {% if t.project_id and t.project_id in project_lookup %}
+            <a class="link" href="{{ url_for('project_detail', project_id=t.project_id) }}">{{ project_lookup[t.project_id].name }}</a>
+            {% else %}Firemní úkol{% endif %}
+            · {{ project_org_names.get(t.organization_id, '') }} · {{ t.due_at.strftime('%d.%m.%Y') if t.due_at else 'Bez termínu' }}
+            · {{ 'Dokončeno' if t.done else 'Otevřeno' }}
+          </div>
         </div>
-        <div class="ema-task-right">
-          <span class="status {{ 'ema-overdue' if t.due_at and t.due_at.date() < today and not t.done else '' }}">{{ t.due_at.strftime('%d.%m.%Y') if t.due_at else 'Bez termínu' }}</span>
-          {% if t.id in editable_task_ids %}
-          <form method="post" action="{{ url_for('toggle_task_hub', task_id=t.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn small-btn">{{ 'Otevřít' if t.done else 'Dokončit' }}</button></form>
-          {% endif %}
+        {% if t.id in editable_task_ids %}
+        <div class="ema-project-task-controls">
+          <details class="ema-task-edit">
+            <summary>Upravit</summary>
+            <form method="post" action="{{ url_for('edit_task_hub', task_id=t.id) }}" class="formstack">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label>Název úkolu<input name="title" maxlength="240" value="{{ t.title }}" required></label>
+              <label>Popis úkolu<textarea name="description" rows="3" maxlength="5000">{{ t.description or '' }}</textarea></label>
+              <label>Projekt<select name="project_id">
+                {% if t.organization_id in writable_org_ids %}
+                <option value="">Bez projektu (firemní úkol)</option>
+                {% endif %}
+                {% for p in projects if p.organization_id == t.organization_id and p.id in writable_project_ids %}
+                <option value="{{ p.id }}" {{ 'selected' if t.project_id == p.id else '' }}>{{ p.name }}</option>
+                {% endfor %}
+              </select></label>
+              <label>Termín<input name="due" type="date" value="{{ t.due_at.strftime('%Y-%m-%d') if t.due_at else '' }}"></label>
+              <button class="btn primary" type="submit">Uložit změny</button>
+            </form>
+          </details>
+          <form method="post" action="{{ url_for('toggle_task_hub', task_id=t.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn small-btn">{{ 'Znovu otevřít' if t.done else 'Dokončit' }}</button>
+          </form>
         </div>
+        {% endif %}
       </div>
     {% else %}<div class="empty-state">Žádné úkoly v dostupných projektech.</div>{% endfor %}
   </div>
