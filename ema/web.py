@@ -508,7 +508,15 @@ def create_app(test_config=None):
     @login_required
     def project_hub():
         ctx, orgs, projects = current_scope()
-        return render_hub("projects", projects=projects, eligible_orgs=orgs)
+        ids = [p.id for p in projects]
+        rows = g.db.execute(select(
+            Task.project_id, func.count(Task.id),
+            func.sum(case((Task.done.is_(False), 1), else_=0))
+        ).where(Task.project_id.in_(ids)).group_by(Task.project_id)).all() if ids else []
+        project_task_stats = {pid: {"total": total, "open": opened or 0}
+                              for pid, total, opened in rows}
+        return render_hub("projects", projects=projects, eligible_orgs=orgs,
+                          project_task_stats=project_task_stats)
 
     @app.get("/mail")
     @login_required
@@ -2268,14 +2276,28 @@ def create_app(test_config=None):
             Membership.organization_id == project.organization_id,
             Membership.user_id == g.user.id)):
             g.org = g.db.get(Organization, project.organization_id)
-        rows = g.db.scalars(select(Task).where(Task.project_id == project_id, Task.organization_id == project.organization_id).order_by(Task.id.desc()).limit(80)).all()
-        role = g.db.scalar(select(Membership.role).where(Membership.organization_id == project.organization_id, Membership.user_id == g.user.id))
+        rows = g.db.scalars(select(Task).where(
+            Task.project_id == project_id, Task.organization_id == project.organization_id
+        ).order_by(Task.done, Task.due_at.is_(None), Task.due_at.asc(), Task.id.desc()).limit(200)).all()
+        role = g.db.scalar(select(Membership.role).where(
+            Membership.organization_id == project.organization_id,
+            Membership.user_id == g.user.id))
         opps = g.db.scalars(select(Opportunity).where(
             Opportunity.organization_id == project.organization_id,
             Opportunity.project_id == project.id
         ).order_by(Opportunity.id.desc()).limit(30)).all()
-        return render("project", project=project, tasks=rows, project_opportunities=opps,
-                      can_manage=role in ("owner", "admin"))
+        try:
+            project_or_403(project_id, write=True)
+            can_edit = True
+        except Exception as ex:
+            if getattr(ex, "code", None) != 403:
+                raise
+            can_edit = False
+        return render_hub("project", project=project, tasks=rows,
+                          project_opportunities=opps, can_edit_project=can_edit,
+                          can_manage=role in ("owner", "admin"),
+                          project_open_tasks=sum(not t.done for t in rows),
+                          today=now().date())
 
     @app.post("/project/<int:project_id>/status")
     @login_required
