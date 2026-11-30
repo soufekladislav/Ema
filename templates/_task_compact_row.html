@@ -44,7 +44,7 @@
           <label>Projekt
             <select name="project_id">
               {% if row_allow_unassign %}<option value="">Bez projektu (firemní úkol)</option>{% endif %}
-              {% for p in row_projects if p.organization_id == t.organization_id %}
+              {% for p in row_projects if p.organization_id == t.organization_id and p.id in row_allowed_project_ids %}
               <option value="{{ p.id }}" {{ 'selected' if t.project_id == p.id else '' }}>{{ p.name }}</option>
               {% endfor %}
             </select>
