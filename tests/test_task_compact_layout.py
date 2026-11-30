@@ -1,6 +1,7 @@
 """Compact task rows: accurate Czech calendar urgency, expansion and tenant scoping."""
 from datetime import date, datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ema.models import Task
@@ -22,6 +23,9 @@ def test_tasks_are_compact_until_open_and_today_overdue_are_prioritized(web_clie
     org = client.application.ids["org"]
     pid = client.application.ids["project"]
     with Session(client.application.extensions["ema_engine"]) as db:
+        # Keep the existing fixture task out of today's urgency counts.
+        fixture_task = db.scalar(select(Task).where(Task.title == "Assigned project task"))
+        fixture_task.due_at = datetime(2026, 12, 1)
         db.add_all([
             Task(organization_id=org, project_id=pid, title="Today task",
                  description="Text only in expanded detail", due_at=datetime(2026, 11, 30)),
