@@ -122,36 +122,17 @@
       </form>
     </details>
     {% endif %}
-    {% for t in tasks %}
-    <div class="ema-project-task-row">
-      <div class="ema-project-task-body">
-        <strong class="{{ 'strike' if t.done else '' }}">{{ t.title }}</strong>
-        {% if t.description %}<p class="ema-task-description">{{ t.description }}</p>{% endif %}
-        <span class="small muted">{{ 'Dokončeno' if t.done else 'Otevřeno' }} · {{ t.due_at.strftime('%d.%m.%Y') if t.due_at else 'Bez termínu' }}</span>
-      </div>
-      {% if can_edit_project %}
-      <div class="ema-project-task-controls">
-        <details class="ema-task-edit">
-          <summary>Upravit</summary>
-          <form method="post" action="{{ url_for('edit_task_hub', task_id=t.id) }}" class="formstack">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="project_id" value="{{ project.id }}">
-            <input type="hidden" name="return_project" value="{{ project.id }}">
-            <label>Název<input name="title" maxlength="240" value="{{ t.title }}" required></label>
-            <label>Popis<textarea name="description" rows="3" maxlength="5000">{{ t.description or '' }}</textarea></label>
-            <label>Termín<input name="due" type="date" value="{{ t.due_at.strftime('%Y-%m-%d') if t.due_at else '' }}"></label>
-            <button type="submit" class="btn primary">Uložit změny</button>
-          </form>
-        </details>
-        <form method="post" action="{{ url_for('toggle_task_hub', task_id=t.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="return_project" value="{{ project.id }}">
-          <button type="submit" class="btn small-btn">{{ 'Znovu otevřít' if t.done else 'Dokončit' }}</button>
-        </form>
-      </div>
-      {% endif %}
+    <div class="ema-task-compact-list" role="list" aria-label="Úkoly projektu">
+      {% for t in tasks %}
+        {% set row_editable = can_edit_project %}
+        {% set row_project_name = project.name %}
+        {% set row_projects = [project] %}
+        {% set row_allowed_project_ids = [project.id] %}
+        {% set row_allow_unassign = false %}
+        {% set row_return_project_id = project.id %}
+        {% include '_task_compact_row.html' %}
+      {% else %}<p class="empty-state">V tomto projektu zatím nejsou žádné úkoly.</p>{% endfor %}
     </div>
-    {% else %}<p class="muted">V tomto projektu zatím nejsou žádné úkoly.</p>{% endfor %}
   </div>
   <div class="card panel">
     <h3>Obchodní příležitosti projektu</h3>
@@ -560,48 +541,29 @@
     </form>
   </details>
   {% endif %}
-  <div class="card panel"><h3>Seznam úkolů</h3>
-    {% for t in tasks %}
-      <div class="ema-task-list-row">
-        <div class="ema-project-task-body">
-          <strong class="{{ 'strike' if t.done else '' }}">{{ t.title }}</strong>
-          {% if t.description %}<p class="ema-task-description">{{ t.description }}</p>{% endif %}
-          <div class="small muted">
-            {% if t.project_id and t.project_id in project_lookup %}
-            <a class="link" href="{{ url_for('project_detail', project_id=t.project_id) }}">{{ project_lookup[t.project_id].name }}</a>
-            {% else %}Firemní úkol{% endif %}
-            · {{ project_org_names.get(t.organization_id, '') }} · {{ t.due_at.strftime('%d.%m.%Y') if t.due_at else 'Bez termínu' }}
-            · {{ 'Dokončeno' if t.done else 'Otevřeno' }}
-          </div>
-        </div>
-        {% if t.id in editable_task_ids %}
-        <div class="ema-project-task-controls">
-          <details class="ema-task-edit">
-            <summary>Upravit</summary>
-            <form method="post" action="{{ url_for('edit_task_hub', task_id=t.id) }}" class="formstack">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <label>Název úkolu<input name="title" maxlength="240" value="{{ t.title }}" required></label>
-              <label>Popis úkolu<textarea name="description" rows="3" maxlength="5000">{{ t.description or '' }}</textarea></label>
-              <label>Projekt<select name="project_id">
-                {% if t.organization_id in writable_org_ids %}
-                <option value="">Bez projektu (firemní úkol)</option>
-                {% endif %}
-                {% for p in projects if p.organization_id == t.organization_id and p.id in writable_project_ids %}
-                <option value="{{ p.id }}" {{ 'selected' if t.project_id == p.id else '' }}>{{ p.name }}</option>
-                {% endfor %}
-              </select></label>
-              <label>Termín<input name="due" type="date" value="{{ t.due_at.strftime('%Y-%m-%d') if t.due_at else '' }}"></label>
-              <button class="btn primary" type="submit">Uložit změny</button>
-            </form>
-          </details>
-          <form method="post" action="{{ url_for('toggle_task_hub', task_id=t.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn small-btn">{{ 'Znovu otevřít' if t.done else 'Dokončit' }}</button>
-          </form>
-        </div>
-        {% endif %}
+  <section class="card panel ema-task-board" aria-labelledby="ema-task-board-title">
+    <div class="ema-task-board-head">
+      <div>
+        <h3 id="ema-task-board-title">Seznam úkolů</h3>
+        <p class="small muted">Kliknutím na řádek otevřeš popis a akce. Nejbližší termíny jsou zvýrazněné.</p>
       </div>
-    {% else %}<div class="empty-state">Žádné úkoly v dostupných projektech.</div>{% endfor %}
-  </div>
+      <div class="ema-task-counts" aria-label="Termíny otevřených úkolů">
+        {% if overdue_count %}<strong class="ema-task-count-overdue">Po termínu: {{ overdue_count }}</strong>{% endif %}
+        <strong class="ema-task-count-today">Dnes: {{ due_today_count }}</strong>
+        <span>{{ tasks|length }} úkolů</span>
+      </div>
+    </div>
+    <div class="ema-task-compact-list" aria-label="Přehled úkolů">
+      {% for t in tasks %}
+        {% set row_editable = t.id in editable_task_ids %}
+        {% set row_project_name = project_lookup[t.project_id].name if t.project_id and t.project_id in project_lookup else '' %}
+        {% set row_projects = projects %}
+        {% set row_allowed_project_ids = writable_project_ids %}
+        {% set row_allow_unassign = t.organization_id in writable_org_ids %}
+        {% set row_return_project_id = none %}
+        {% include '_task_compact_row.html' %}
+      {% else %}<div class="empty-state">Zatím žádné úkoly v dostupných projektech nebo firmách.</div>{% endfor %}
+    </div>
+  </section>
 {% endif %}
 {% endblock %}
