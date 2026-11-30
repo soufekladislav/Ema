@@ -33,3 +33,62 @@
  .ema-project-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
  .ema-project-workspace-nav a{flex:1 1 auto}
 }
+
+
+/* Task list V2: like the inbox, one concise row and an on-demand detail.
+   Attention is shown both by color and explicit "Dnes"/"Po termínu" text. */
+.ema-task-board-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:15px}
+.ema-task-board-head h3{margin:0 0 3px}
+.ema-task-board-head p{margin:0}
+.ema-task-counts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:#607166}
+.ema-task-counts>span,.ema-task-counts>strong{font-size:11px;font-weight:650;border-radius:8px;padding:5px 8px;background:#f1f5ee}
+.ema-task-counts .ema-task-count-today{background:#e5f4c8;color:#496b0e}
+.ema-task-counts .ema-task-count-overdue{background:#ffedf3;color:#b21250}
+.ema-task-compact-list{border:1px solid #e0e8da;border-radius:12px;overflow:hidden}
+.ema-task-compact-row{margin:0;border-bottom:1px solid #e0e8da;min-width:0;background:#fff}
+.ema-task-compact-row:last-child{border-bottom:0}
+.ema-task-compact-summary{display:grid;grid-template-columns:8px minmax(0,1fr) 118px 18px;gap:12px;align-items:center;padding:11px 14px;min-height:62px;list-style:none;cursor:pointer}
+.ema-task-compact-summary::-webkit-details-marker{display:none}
+.ema-task-compact-summary::marker{content:""}
+.ema-task-compact-summary:hover{background:#f6faf1}
+.ema-task-compact-summary:focus-visible{outline:2px solid #7eac36;outline-offset:-3px}
+.ema-task-priority-dot{display:block;width:8px;height:8px;background:#c8d3c4;border-radius:50%}
+.ema-task-compact-main{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.ema-task-compact-title{font-size:13px;font-weight:550;line-height:1.35;color:#1c2720}
+.ema-task-compact-context{font-size:11px;color:#6b786d;line-height:1.25}
+.ema-task-compact-term{display:flex;flex-direction:column;gap:1px;align-items:flex-end;text-align:right;font-size:11px;color:#66746a}
+.ema-task-term-label{font-size:11px;font-weight:600;line-height:1.35}
+.ema-task-compact-term time{font-size:10px;font-variant-numeric:tabular-nums;color:#738074}
+.ema-task-compact-chevron{font-size:20px;line-height:1;color:#788676;text-align:center;transition:transform .18s ease}
+.ema-task-compact-row[open] .ema-task-compact-chevron{transform:rotate(180deg)}
+.ema-task-compact-row[open]>.ema-task-compact-summary{background:#f5faf0}
+.ema-task-compact-row.is-today:not(.is-done)>.ema-task-compact-summary{background:#e9f5d2;box-shadow:inset 4px 0 #9ec415}
+.ema-task-compact-row.is-today:not(.is-done) .ema-task-compact-title{font-weight:800}
+.ema-task-compact-row.is-today:not(.is-done) .ema-task-priority-dot{background:#739b12}
+.ema-task-compact-row.is-today:not(.is-done) .ema-task-term-label{color:#527609;font-weight:800}
+.ema-task-compact-row.is-overdue:not(.is-done)>.ema-task-compact-summary{background:#fff0f5;box-shadow:inset 4px 0 #e40058}
+.ema-task-compact-row.is-overdue:not(.is-done) .ema-task-compact-title{font-weight:800}
+.ema-task-compact-row.is-overdue:not(.is-done) .ema-task-priority-dot{background:#e40058}
+.ema-task-compact-row.is-overdue:not(.is-done) .ema-task-term-label{color:#af1249;font-weight:800}
+.ema-task-compact-row.is-done .ema-task-compact-title{color:#8b968b;text-decoration:line-through;font-weight:400}
+.ema-task-compact-row.is-done .ema-task-priority-dot{background:#c9d4c8}
+.ema-task-compact-detail{padding:15px 18px 17px 34px;border-top:1px solid #e3eadd;background:#fbfcfa;display:grid;gap:14px}
+.ema-task-compact-description{min-width:0;max-width:820px}
+.ema-task-compact-description p{margin:4px 0 9px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.ema-task-compact-actions{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.ema-task-compact-actions .ema-task-edit{max-width:100%;width:min(500px,100%)}
+.ema-task-compact-actions .ema-task-edit>form{min-width:0;width:100%;max-width:480px}
+.ema-task-compact-actions .ema-task-edit>summary{display:inline-block}
+.ema-task-compact-actions>form{margin:0}
+@media (max-width:650px){
+ .ema-task-board{padding:14px}
+ .ema-task-compact-summary{grid-template-columns:8px minmax(0,1fr) 82px 14px;gap:9px;padding:11px 9px;min-height:66px}
+ .ema-task-compact-title{font-size:12px}
+ .ema-task-compact-context{font-size:10px}
+ .ema-task-compact-term time,.ema-task-term-label{font-size:10px}
+ .ema-task-compact-detail{padding:14px 12px 16px 20px}
+ .ema-task-compact-actions{flex-direction:column;align-items:stretch}
+ .ema-task-compact-actions>form{align-self:flex-start}
+ .ema-task-compact-actions .ema-task-edit{width:100%}
+}
+@media (prefers-reduced-motion:reduce){.ema-task-compact-chevron{transition:none}}
