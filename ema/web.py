@@ -33,9 +33,10 @@ from .ai_connection import seal_connector_key, reveal_connector_key, verify_conn
 from .contact_import import ImportErrorCSV, analyze_contacts, MAX_CSV_BYTES
 from .fresh_core_contacts import FreshCoreError, canonical_site, fetch_page, synchronize_source, update_csv_origin
 from .schema_upgrade import upgrade_schema
+from .mail_harvest import harvest_mailbox
 from .ops import code_identity, collect_ops, verify_bearer
 from .models import (
-    Audit, AssistantTurn, AssistantThread, AssistantMessageAttempt, AIEngineConnection, Base, ChatMessage, Company, Contact, ContactOrigin, CompanyOrigin, FreshCoreSource, MailFolder, Mailbox, MailboxGrant, MailboxView, MailFolderView, MailboxConnectionCheck, MailMessage, MailUserState,
+    Audit, AssistantTurn, AssistantThread, AssistantMessageAttempt, AIEngineConnection, Base, ChatMessage, Company, Contact, ContactOrigin, CompanyOrigin, FreshCoreSource, MailFolder, Mailbox, MailboxGrant, MailboxView, MailFolderView, MailboxConnectionCheck, MailMessage, MailUserState, MailHarvestCursor, MailHarvestReview,
     Membership, Opportunity, Organization, Outbound, OpsIncident, OpsJobRun, OpsDeployment, Project, ProjectGrant,
     Task, User, make_session, now,
 )
@@ -1444,7 +1445,8 @@ def create_app(test_config=None):
                               crm_kind="", crm_site="", crm_selected_org="",
                               crm_page=1, crm_has_next=has_next, crm_upgrade_required=True,
                               crm_email_review_ids=crm_email_review_ids(contacts),
-                              crm_stats={"total": total_contacts or 0, "users": 0,
+                              mail_harvest_ready=False, mail_harvest_totals={},
+                              crm_stats={"total": total_contacts or 0, "mail": 0, "users": 0,
                                          "forms": 0, "csv": 0, "companies": len(companies)})
         requested_org = (request.args.get("org") or "").strip()
         if requested_org and (not requested_org.isdigit() or int(requested_org) not in ids):
@@ -1454,7 +1456,7 @@ def create_app(test_config=None):
         q = (request.args.get("q") or "").strip()[:120]
         kind = (request.args.get("kind") or "").strip()[:40]
         site = (request.args.get("site") or "").strip()[:250]
-        allowed_kinds = {"csv", "users", "elementor_submissions"}
+        allowed_kinds = {"csv", "users", "elementor_submissions", "mail_correspondent"}
         if kind and kind not in allowed_kinds:
             abort(400)
         raw_page = (request.args.get("page") or "1")
@@ -1488,10 +1490,25 @@ def create_app(test_config=None):
             .group_by(ContactOrigin.source_kind)).all()) if ids else {}
         company_count = g.db.scalar(select(func.count(Company.id)).where(
             Company.organization_id.in_(ids))) if ids else 0
-        crm_stats = {"total": total_contacts or 0, "users": source_counts.get("users", 0),
+        crm_stats = {"total": total_contacts or 0, "mail": source_counts.get("mail_correspondent", 0), "users": source_counts.get("users", 0),
                      "forms": source_counts.get("elementor_submissions", 0),
                      "csv": source_counts.get("csv", 0),
                      "companies": company_count or 0}
+        harvest_ready = {"mail_harvest_cursors", "mail_harvest_reviews"}.issubset(
+            set(inspect(g.db.get_bind()).get_table_names()))
+        harvest_totals = {}
+        if harvest_ready and ids:
+            harvest_totals = {
+                "scanned": g.db.scalar(select(func.coalesce(func.sum(MailHarvestCursor.scanned), 0)).where(
+                    MailHarvestCursor.organization_id.in_(ids))) or 0,
+                "folders": g.db.scalar(select(func.count(MailHarvestCursor.id)).where(
+                    MailHarvestCursor.organization_id.in_(ids))) or 0,
+                "complete_folders": g.db.scalar(select(func.count(MailHarvestCursor.id)).where(
+                    MailHarvestCursor.organization_id.in_(ids),
+                    MailHarvestCursor.complete.is_(True))) or 0,
+                "review": g.db.scalar(select(func.count(MailHarvestReview.id)).where(
+                    MailHarvestReview.organization_id.in_(ids))) or 0,
+            }
         companies = g.db.scalars(select(Company).where(Company.organization_id.in_(ids))
             .order_by(Company.name).limit(250)).all() if ids else []
         sources = g.db.scalars(select(FreshCoreSource).where(
@@ -1525,6 +1542,8 @@ def create_app(test_config=None):
                           crm_sites=sites, crm_query=q, crm_kind=kind, crm_site=site,
                           crm_selected_org=requested_org, crm_page=page,
                           crm_has_next=has_next, crm_stats=crm_stats,
+                          mail_harvest_ready=harvest_ready,
+                          mail_harvest_totals=harvest_totals,
                           crm_email_review_ids=crm_email_review_ids(contacts))
 
     @app.post("/database/sources")
@@ -3116,6 +3135,71 @@ def create_app(test_config=None):
                 raise click.ClickException("Některé zdroje selhaly. Detaily jsou v CRM.")
         finally:
             db.close()
+
+    @app.cli.command("harvest-mail-contacts")
+    @click.option("--mailbox-id", default=None, type=click.IntRange(1))
+    @click.option("--max-messages", default=250, type=click.IntRange(10, 1000))
+    @click.option("--batch-size", default=50, type=click.IntRange(10, 100))
+    def harvest_mail_contacts(mailbox_id, max_messages, batch_size):
+        """Read-only IMAP-history batches into org-scoped CRM, resumable via DB."""
+        db = SessionLocal()
+        lock_connection = None
+        processed = created = review = failures = 0
+        try:
+            required_tables = ("mail_harvest_cursors", "mail_harvest_reviews", "contact_origins")
+            tables = set(inspect(db.get_bind()).get_table_names())
+            if not set(required_tables).issubset(tables):
+                raise click.ClickException("Nejdříve zálohuj DB a spusť upgrade-db.")
+            if not app.config["MAIL_ENCRYPTION_KEY"]:
+                raise click.ClickException("Chybí šifrovací klíč poštovních schránek")
+            if engine.dialect.name in ("mysql", "mariadb"):
+                lock_connection = engine.connect()
+                # Prevent concurrent cron runs from duplicating CRM contacts.
+                locked = lock_connection.execute(text(
+                    "SELECT GET_LOCK('ema-contact-harvest-v1', 0)")).scalar()
+                if locked != 1:
+                    raise click.ClickException("Sběr kontaktů už právě běží; další dávku nespouštím.")
+            query = select(Mailbox).join(Organization).where(Organization.active.is_(True))
+            if mailbox_id is not None:
+                query = query.where(Mailbox.id == mailbox_id)
+            boxes = db.scalars(query.order_by(Mailbox.id).limit(50)).all()
+            if mailbox_id is not None and not boxes:
+                raise click.ClickException("Požadovaná aktivní schránka neexistuje")
+            incomplete = False
+            for box in boxes:
+                if processed >= max_messages:
+                    incomplete = True
+                    break
+                try:
+                    # Each mailbox receives bounded work before moving to next.
+                    budget = min(max_messages - processed, batch_size * 2)
+                    stats = harvest_mailbox(db, box,
+                        app.config["MAIL_ENCRYPTION_KEY"], budget=budget,
+                        batch_size=batch_size, cache={})
+                    processed += stats["scanned"]
+                    created += stats["contacts"]
+                    review += stats["review"]
+                    incomplete |= not stats["complete"]
+                    click.echo(f"Mailbox #{box.id}: headers={stats['scanned']}; "
+                               f"new_contacts={stats['contacts']}; "
+                               f"review={stats['review']}; "
+                               f"complete={int(stats['complete'])}")
+                except MailError:
+                    db.rollback()
+                    failures += 1
+                    incomplete = True
+                    click.echo(f"Mailbox #{box.id}: ERROR, data předchozích dávek zachována")
+            click.echo(f"Total headers={processed}; created={created}; "
+                       f"review={review}; errors={failures}; more={int(incomplete)}")
+            if failures:
+                raise click.ClickException("Nejméně jedna schránka selhala; pokračujte další dávkou")
+        finally:
+            db.close()
+            if lock_connection is not None:
+                try:
+                    lock_connection.execute(text("SELECT RELEASE_LOCK('ema-contact-harvest-v1')"))
+                finally:
+                    lock_connection.close()
 
     @app.cli.command("sync-mailboxes")
     @click.option("--limit", default=20, type=int)

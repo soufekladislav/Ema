@@ -1,7 +1,7 @@
 """EMA V0.1. Explicitly scoped persistence; SQLite for local tests, MariaDB in production."""
 from datetime import datetime, timezone
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary,
+    Boolean, DateTime, ForeignKey, Index, Integer, BigInteger, LargeBinary,
     Numeric, String, Text, UniqueConstraint, create_engine,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
@@ -331,6 +331,45 @@ class MailMessage(Base):
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     __table_args__ = (UniqueConstraint("folder_id", "uidvalidity", "uid"), Index("ix_mail_box_date", "mailbox_id", "id"))
+
+
+class MailHarvestCursor(Base):
+    """Resumable read-only IMAP UID progress, independent of inbox display cursor."""
+    __tablename__ = "mail_harvest_cursors"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    mailbox_id: Mapped[int] = mapped_column(ForeignKey("mailboxes.id", ondelete="CASCADE"), nullable=False)
+    folder_name: Mapped[str] = mapped_column(String(190), nullable=False)
+    uidvalidity: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    last_uid: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    complete: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    scanned: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    new_contacts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    reviewed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now, nullable=False)
+    __table_args__ = (
+        UniqueConstraint("mailbox_id", "folder_name"),
+        Index("ix_mail_harvest_org", "organization_id", "mailbox_id"),
+    )
+
+
+class MailHarvestReview(Base):
+    """Candidates excluded from automatic CRM entry, retained for human review."""
+    __tablename__ = "mail_harvest_reviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    mailbox_id: Mapped[int] = mapped_column(ForeignKey("mailboxes.id", ondelete="CASCADE"), nullable=False)
+    email: Mapped[str] = mapped_column(String(190), nullable=False)
+    name: Mapped[str] = mapped_column(String(190), default="", nullable=False)
+    reason: Mapped[str] = mapped_column(String(36), nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime, default=now, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=now, nullable=False)
+    occurrences: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    __table_args__ = (
+        UniqueConstraint("mailbox_id", "email"),
+        Index("ix_mail_harvest_reviews_org", "organization_id", "mailbox_id"),
+    )
 
 
 class MailUserState(Base):

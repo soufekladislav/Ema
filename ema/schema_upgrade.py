@@ -2,7 +2,7 @@
 import json
 from sqlalchemy import inspect, text, select
 from sqlalchemy.orm import Session
-from .models import AssistantTurn, AssistantThread, AIEngineConnection, AssistantMessageAttempt, MailboxView, MailFolderView, MailUserState, MailboxConnectionCheck, OpsIncident, OpsJobRun, OpsDeployment, ContactOrigin, CompanyOrigin, FreshCoreSource, Contact, now, Base
+from .models import AssistantTurn, AssistantThread, AIEngineConnection, AssistantMessageAttempt, MailboxView, MailFolderView, MailUserState, MailboxConnectionCheck, OpsIncident, OpsJobRun, OpsDeployment, ContactOrigin, CompanyOrigin, FreshCoreSource, Contact, MailHarvestCursor, MailHarvestReview, now, Base
 
 
 def upgrade_schema(engine):
@@ -15,7 +15,7 @@ def upgrade_schema(engine):
     new_tables = [AssistantTurn.__table__, AssistantThread.__table__, AIEngineConnection.__table__, AssistantMessageAttempt.__table__, MailboxView.__table__, MailFolderView.__table__,
                                                      MailUserState.__table__, MailboxConnectionCheck.__table__,
                                                      OpsIncident.__table__, OpsJobRun.__table__,
-                                                     OpsDeployment.__table__, ContactOrigin.__table__, CompanyOrigin.__table__, FreshCoreSource.__table__]
+                                                     OpsDeployment.__table__, MailHarvestCursor.__table__, MailHarvestReview.__table__, ContactOrigin.__table__, CompanyOrigin.__table__, FreshCoreSource.__table__]
     Base.metadata.create_all(engine, tables=new_tables, checkfirst=True)
     existing_after = set(inspect(engine).get_table_names())
     missing = sorted(table.name for table in new_tables if table.name not in existing_after)

@@ -417,7 +417,19 @@
     <div class="ema-crm-metric"><span>Registrace WordPress</span><strong>{{ crm_stats.users }}</strong></div>
     <div class="ema-crm-metric"><span>Formuláře Elementor</span><strong>{{ crm_stats.forms }}</strong></div>
     <div class="ema-crm-metric"><span>Importy CSV</span><strong>{{ crm_stats.csv }}</strong></div>
+    <div class="ema-crm-metric"><span>Kontakty z e-mailů</span><strong>{{ crm_stats.mail|default(0) }}</strong></div>
     <div class="ema-crm-metric"><span>Klientské firmy</span><strong>{{ crm_stats.companies }}</strong></div>
+  </div>
+  <div class="card panel">
+    <div class="ema-card-head"><h3>Kontakty ze schránek</h3><span class="status">IMAP historie</span></div>
+    {% if not mail_harvest_ready|default(false) %}
+    <p class="small muted">Historické vytěžování zatím není aktivní. Vyžaduje bezpečnou databázovou migraci a nastavení krátkého serverového procesu.</p>
+    {% elif mail_harvest_totals %}
+    <p class="small">Zpracováno hlaviček: <strong>{{ mail_harvest_totals.scanned }}</strong> · Složky: <strong>{{ mail_harvest_totals.complete_folders }} / {{ mail_harvest_totals.folders }}</strong> dokončeno · K prověření: <strong>{{ mail_harvest_totals.review }}</strong> adres.</p>
+    <p class="small muted">Ukládáme kontaktní adresy a jejich zdroj pod příslušnou firmu, bez kopií zpráv. Newslettery, spamové a automatické adresy nejsou automaticky zařazovány do CRM. Počty zahrnují jen firmy, ke kterým máš přístup.</p>
+    {% else %}
+    <p class="small muted">Sběr zatím nebyl spuštěn. V této etapě se provádí krátkými dávkami na serveru.</p>
+    {% endif %}
   </div>
   <details class="ema-crm-integrations card panel">
     <summary><strong>Importy a propojení</strong> <span class="muted">· {{ crm_sources|length }} webů · CSV · Správa klientů</span></summary>
@@ -497,6 +509,7 @@
       <select name="kind" aria-label="Typ zdroje">
         <option value="">Všechny zdroje</option>
         <option value="csv" {% if crm_kind == 'csv' %}selected{% endif %}>CSV</option>
+        <option value="mail_correspondent" {% if crm_kind == 'mail_correspondent' %}selected{% endif %}>Kontakty z e-mailů</option>
         <option value="users" {% if crm_kind == 'users' %}selected{% endif %}>WordPress uživatelé</option>
         <option value="elementor_submissions" {% if crm_kind == 'elementor_submissions' %}selected{% endif %}>Elementor formuláře</option>
       </select>
@@ -532,7 +545,7 @@
         <td>
         {% for origin in crm_contact_origins.get(c.id, []) %}
           <span class="ema-crm-origin" title="{{ origin.source_site }} · {{ origin.source_kind }}">
-            {{ 'CSV' if origin.source_kind == 'csv' else 'WP' if origin.source_kind == 'users' else 'Formulář' }} · {{ origin.source_site|replace('https://', '')|replace('www.', '')|truncate(28) }}{% if origin.count > 1 %} ×{{ origin.count }}{% endif %}
+            {{ 'E-mail' if origin.source_kind == 'mail_correspondent' else 'CSV' if origin.source_kind == 'csv' else 'WP' if origin.source_kind == 'users' else 'Formulář' }} · {{ origin.source_site|replace('https://', '')|replace('www.', '')|truncate(28) }}{% if origin.count > 1 %} ×{{ origin.count }}{% endif %}
           </span>
         {% else %}
           <span class="muted">Původní záznam</span>
