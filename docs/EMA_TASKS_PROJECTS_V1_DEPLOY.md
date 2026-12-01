@@ -36,3 +36,19 @@ Jedna Ema pro úkoly i projekty: upravit název, popis a termín existujícího 
 Při chybě aplikace vrátit Python/HTML/CSS na předchozí nasazený build. Aditivní sloupec `tasks.description` ponechat; nevykonávat `DROP COLUMN` ani obnovu databáze bez konkrétního důvodu. Pokud byla nová data editována, před obnovou DB uchovat jejich zálohu.
 
 **Stav:** GitHub implementace; produkční nasazení a provozní akceptace vyžadují zvláštní ověření na Exonu.
+
+## UX V2 – kompaktní rozbalovací úkoly a termínové upozornění (30. 11. 2026)
+
+**Uživatelský scénář:** na /tasks i /project/<id> je jeden řádek na úkol (název, firma/projekt, termín). Kliknutí/tap, Enter nebo mezerník otevře rozbalovací detail v místě, kde se zobrazí popis a povolené akce Upravit/Dokončit. Native HTML details s name=ema-task-rows dovoluje jeden otevřený detail najednou; žádné nové API či JavaScript.
+
+**Termíny:** datum splatnosti se porovnává s kalendářním dnem Europe/Prague. Nedokončené úkoly po termínu jsou růžové a mají výslovný text „Po termínu“; splatné dnes zelené a označené „Dnes“. Hotové záznamy jsou ztlumené a nedostávají varování. Počty „Dnes“ a „Po termínu“ se zobrazují nad seznamem; původní řazení podle blížícího se termínu zůstává.
+
+**Technická změna:** společná šablona templates/_task_compact_row.html, úprava templates/overview.html, rozšíření static/ema-project-tasks-v1.css a verzovaný odkaz v templates/base.html kvůli PWA cache. Jediná serverová změna ema/web.py je časová zóna pro dnešní datum a počet úkolů s urgentním termínem. Přístupová práva, CSRF, DB schéma i endpointy editace a dokončení zůstávají.
+
+**Migrace:** V2 novou migraci nemá. POZOR: starší PR #103 vyžadoval tasks.description. Pokud se na Exonu stále objevuje HTTP 500 kvůli chybějícímu sloupci, po záloze MariaDB je stále nezbytné spustit stávající upgrade-db podle postupu nahoře. Vizuální úprava tuto migraci nenahrazuje.
+
+**Testovací karta:** Desktop >1024 px: otevřít /tasks; ověřit kompaktní řádky, dnešní úkol (zelený/tučný), po termínu (růžový), hotový úkol (ztlumený). Rozbalit první úkol: ukáže se popis a akce; rozbalit druhý: první se zavře. Totéž v /project/<id>. Mobil 360–430 px a tablet 768 px: řádky a formuláře nepřetékají, klik/tap funguje, spodní PWA lišta zůstává přístupná. Projektový viewer vidí detail, ale nemá editační/dokončovací tlačítka. Po uložení změny úkolu obnovit stránku a ověřit perzistenci v DB.
+
+**Rollback:** vrátit pouze kód šablon, CSS a datumové prezentace na předchozí nasazený release. Neměnit databázi ani mazat existující úkoly.
+
+**Stav:** GitHub feature implementace; CI, merge do main, Exon deploy a produkční akceptaci vyhodnotit odděleně.

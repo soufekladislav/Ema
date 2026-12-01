@@ -48,6 +48,11 @@ ORG_ROLES = ("owner", "admin", "member")
 PROJECT_ROLES = ("manager", "editor", "viewer")
 
 
+def prague_today():
+    """Task due dates are calendar dates in the Czech UI, not UTC instants."""
+    return datetime.now(ZoneInfo("Europe/Prague")).date()
+
+
 def field(name, limit=190):
     return (request.form.get(name) or "").strip()[:limit]
 
@@ -1851,11 +1856,16 @@ def create_app(test_config=None):
                 editable.add(task.id)
             except Forbidden:
                 continue
+        today = prague_today()
         return render_hub("tasks", tasks=tasks, eligible_orgs=orgs, projects=projects,
                           editable_task_ids=editable, writable_project_ids=writable_projects,
                           writable_org_ids={o.id for o in orgs},
                           project_lookup={p.id:p for p in ctx["accessible_projects"]},
-                          today=now().date())
+                          today=today,
+                          due_today_count=sum(not t.done and t.due_at is not None
+                                              and t.due_at.date() == today for t in tasks),
+                          overdue_count=sum(not t.done and t.due_at is not None
+                                            and t.due_at.date() < today for t in tasks))
 
     @app.post("/tasks")
     @login_required
@@ -2377,7 +2387,7 @@ def create_app(test_config=None):
                           project_opportunities=opps, can_edit_project=can_edit,
                           can_manage=role in ("owner", "admin"),
                           project_open_tasks=sum(not t.done for t in rows),
-                          today=now().date())
+                          today=prague_today())
 
     @app.post("/project/<int:project_id>/edit")
     @login_required
