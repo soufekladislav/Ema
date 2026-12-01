@@ -38,9 +38,9 @@
       <form method="post" action="{{ url_for('change_my_password') }}" class="formstack">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>Současné heslo<input type="password" name="current_password" required autocomplete="current-password"></label>
-        <label>Nové heslo<input type="password" name="new_password" minlength="12" maxlength="128" required autocomplete="new-password"></label>
-        <label>Potvrdit nové heslo<input type="password" name="confirm_password" minlength="12" maxlength="128" required autocomplete="new-password"></label>
-        <p class="small muted">Minimálně 12 znaků. Po uložení budeš z bezpečnostních důvodů odhlášen.</p>
+        <label>Nové heslo<input type="password" name="new_password" minlength="11" maxlength="128" required autocomplete="new-password"></label>
+        <label>Potvrdit nové heslo<input type="password" name="confirm_password" minlength="11" maxlength="128" required autocomplete="new-password"></label>
+        <p class="small muted">Minimálně 11 znaků. Po uložení budeš z bezpečnostních důvodů odhlášen.</p>
         <button class="btn primary" type="submit">Změnit heslo</button>
       </form>
     </details>
