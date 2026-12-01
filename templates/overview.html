@@ -25,6 +25,26 @@
 </div>{% endif %}
 
 {% if section == 'account' %}
+  <div class="card panel ema-my-profile" id="ema-my-profile">
+    <div class="ema-card-head"><h3>Můj profil</h3><span class="status">{{ me.email }}</span></div>
+    <p class="small muted">Přihlašovací e-mail zůstává stejný. Zobrazované jméno se používá v aplikaci.</p>
+    <form method="post" action="{{ url_for('update_my_profile') }}" class="formstack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Zobrazované jméno<input type="text" name="name" value="{{ me.name }}" minlength="2" maxlength="120" required autocomplete="name"></label>
+      <button class="btn primary" type="submit">Uložit jméno</button>
+    </form>
+    <details class="ema-password-settings">
+      <summary>Změnit přihlašovací heslo</summary>
+      <form method="post" action="{{ url_for('change_my_password') }}" class="formstack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Současné heslo<input type="password" name="current_password" required autocomplete="current-password"></label>
+        <label>Nové heslo<input type="password" name="new_password" minlength="12" maxlength="128" required autocomplete="new-password"></label>
+        <label>Potvrdit nové heslo<input type="password" name="confirm_password" minlength="12" maxlength="128" required autocomplete="new-password"></label>
+        <p class="small muted">Minimálně 12 znaků. Po uložení budeš z bezpečnostních důvodů odhlášen.</p>
+        <button class="btn primary" type="submit">Změnit heslo</button>
+      </form>
+    </details>
+  </div>
   {% if not eligible_orgs %}
   <div class="ema-onboarding card panel"><span class="eyebrow">PRVNÍ KROK</span><h2>Založ první firmu</h2><p>Tvůj účet je aktivní, ale zatím není přiřazen k žádné firmě. Založením firmy získáš pracovní prostor pro projekty a poštovní schránky.</p></div>
   {% endif %}

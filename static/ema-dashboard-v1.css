@@ -1,0 +1,33 @@
+/* EMA V2: dashboard is the home workspace; chat stays in the global drawer. */
+.ema-work-dashboard{display:grid;gap:18px}
+.ema-work-dashboard-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:4px 0 8px}
+.ema-work-dashboard-hero h1{font-size:clamp(23px,3vw,34px);line-height:1.2;margin:5px 0}
+.ema-work-dashboard-hero p{margin:0;color:var(--muted);max-width:760px}
+.ema-work-dashboard-hero img{flex:none;object-fit:cover;border-radius:20px;max-width:72px}
+.ema-dashboard-metrics{margin-bottom:0}
+.ema-dashboard-metrics .metric{text-decoration:none;min-width:0}
+.ema-dashboard-metrics .metric strong{font-size:clamp(21px,2.4vw,27px);line-height:1.1}
+.ema-dashboard-metrics .metric small{display:block;color:var(--muted);margin-top:5px}
+.ema-dashboard-columns{align-items:start}
+.ema-dashboard-columns>.card{margin-bottom:0;min-width:0}
+.ema-dashboard-task,.ema-dashboard-project{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 8px;border-bottom:1px solid var(--line);font-size:12px}
+.ema-dashboard-task:last-child,.ema-dashboard-project:last-child{border-bottom:0}
+.ema-dashboard-task>div,.ema-dashboard-project>span:first-child{display:flex;flex-direction:column;min-width:0;gap:4px}
+.ema-dashboard-task strong,.ema-dashboard-project strong{overflow-wrap:anywhere}
+.ema-dashboard-task small,.ema-dashboard-project small{font-size:11px;color:var(--muted)}
+.ema-dashboard-task>span{white-space:nowrap;font-size:11px;font-weight:700;color:var(--muted)}
+.ema-dashboard-task.is-today{background:#eef6dc;border-left:3px solid #9ec415;padding-left:9px}
+.ema-dashboard-task.is-overdue{background:#fff0f5;border-left:3px solid #e40058;padding-left:9px}
+.ema-dashboard-task.is-overdue>span{color:#b1164e}
+.ema-dashboard-project{text-decoration:none}
+.ema-dashboard-project:hover{background:#f5f9ef}
+.ema-dashboard-project .status{font-size:10px;white-space:nowrap}
+.ema-dashboard-quick-links{margin-bottom:0}
+.ema-dashboard-quick-links>.ema-card-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+@media(max-width:850px){.ema-dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.ema-dashboard-columns{grid-template-columns:1fr}
+ .ema-work-dashboard-hero img{width:50px;height:50px;border-radius:12px}
+ .ema-dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .ema-dashboard-metrics .metric{padding:14px}
+ .ema-dashboard-metrics .metric strong{font-size:20px}
+}

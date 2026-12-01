@@ -94,7 +94,7 @@ def test_fixed_global_menu_and_firm_filter_cannot_expand_access(web_client):
     client = web_client
     login(client, "owner")
     home = client.get("/")
-    for text in ["Chat / Nástěnka", "E-maily", "Projekty", "Databáze / CRM",
+    for text in ["Nástěnka", "E-maily", "Projekty", "Databáze / CRM",
                  "Úkoly / Plánovač", "Nastavení účtu"]:
         assert text.encode() in home.data
     assert b'name="firm"' in home.data

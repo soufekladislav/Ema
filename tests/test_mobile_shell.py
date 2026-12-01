@@ -23,7 +23,7 @@ def test_mobile_drawer_and_ema_artwork_on_all_primary_pages(web_client):
         assert 'id="ema-appmenu-close"' in body, path
         assert 'id="ema-appmenu-backdrop"' in body, path
         assert "icons/ema-source.jpg" in body, path
-        assert "Chat / Nástěnka" in body, path
+        assert "Nástěnka" in body, path
         assert "Databáze / CRM" in body, path
 
 

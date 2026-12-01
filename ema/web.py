@@ -6,6 +6,7 @@ import hashlib
 import secrets
 from io import BytesIO
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from time import time
 from functools import wraps
 from pathlib import Path
@@ -461,31 +462,14 @@ def create_app(test_config=None):
                 Membership.organization_id == selected.organization_id,
                 Membership.user_id == g.user.id)):
                 g.org = g.db.get(Organization, selected.organization_id)
-        thread_scope = AssistantThread.project_id == selected.id if selected else AssistantThread.project_id.is_(None)
-        threads = g.db.scalars(select(AssistantThread).where(
-            AssistantThread.user_id == g.user.id, thread_scope
-        ).order_by(AssistantThread.updated_at.desc(), AssistantThread.id.desc()).limit(60)).all()
-        requested = request.args.get("thread", "")
-        if requested and (not requested.isdigit() or not any(t.id == int(requested) for t in threads)):
-            abort(403)
-        current_thread = (None if request.args.get("new") == "1" else
-                          next((t for t in threads if str(t.id) == requested), None)
-                          if requested else (threads[0] if threads else None))
-        turns = g.db.scalars(select(AssistantTurn).where(
-            AssistantTurn.user_id == g.user.id, AssistantTurn.thread_id == current_thread.id
-        ).order_by(AssistantTurn.id.desc()).limit(60)).all() if current_thread else []
-        visible = base_context()["accessible_projects"]
-        ai_ready = engine_available()
-        selected_tasks = g.db.scalars(select(Task).where(
-            Task.project_id == selected.id, Task.organization_id == selected.organization_id
-        ).order_by(Task.id.desc()).limit(20)).all() if selected else []
         ctx, scope_orgs, scoped_projects = current_scope()
+        visible = ctx["accessible_projects"]
         reminders = [t for t in visible_tasks(g.db, scope_orgs, scoped_projects) if not t.done][:8]
         return render("home", projects=scoped_projects, selected_project=selected,
-                      assistant_turns=list(reversed(turns)),
-                      ai_ready=ai_ready, assistant_threads=threads, current_thread=current_thread, selected_tasks=selected_tasks,
-                      reminders=reminders, reminder_projects={p.id: p.name for p in visible},
-                      today=now().date(), is_first_setup=not bool(ctx["orgs"]))
+                      reminders=reminders,
+                      reminder_projects={p.id: p.name for p in visible},
+                      today=datetime.now(ZoneInfo("Europe/Prague")).date(),
+                      is_first_setup=not bool(ctx["orgs"]))
 
     @app.post("/account/scope")
     @login_required
@@ -1957,7 +1941,40 @@ def create_app(test_config=None):
                           account_mailboxes=sorted(boxes, key=lambda b: b.address.lower()),
                           editable_mailbox_ids={b.id for b in boxes if b.organization_id in admin_org_ids})
 
-    def send_ema_turn(thread, question, nonce):
+    @app.post("/account/profile")
+    @login_required
+    def update_my_profile():
+        """Edit the signed-in user's display name, not company/mail identities."""
+        name = required("name", 120)
+        if len(name) < 2 or any(ord(char) < 32 for char in name):
+            abort(400, description="Zobrazované jméno musí obsahovat 2–120 znaků")
+        g.user.name = name
+        audit("account.profile.change", str(g.user.id))
+        g.db.commit()
+        flash("Zobrazované jméno bylo změněno.", "success")
+        return redirect(url_for("account_hub"))
+
+    @app.post("/account/password")
+    @login_required
+    def change_my_password():
+        """Current password required; do not log, return, or email credentials."""
+        old = request.form.get("current_password") or ""
+        new = request.form.get("new_password") or ""
+        confirmation = request.form.get("confirm_password") or ""
+        if not check_password_hash(g.user.password_hash, old):
+            flash("Současné heslo není správné.", "error")
+            return redirect(url_for("account_hub"))
+        if not 12 <= len(new) <= 128 or new != confirmation or new == old:
+            flash("Nové heslo musí mít 12–128 znaků, být odlišné a obě zadání se musí shodovat.", "error")
+            return redirect(url_for("account_hub"))
+        g.user.password_hash = generate_password_hash(new)
+        audit("account.password.change", str(g.user.id))
+        g.db.commit()
+        session.clear()
+        flash("Heslo bylo změněno. Přihlas se novým heslem.", "success")
+        return redirect(url_for("login"))
+
+    def send_ema_turn(thread, question, nonce, page_context="unknown"):
         # Record a unique attempt before a single billable request. Never repeat
         # an uncertain request when the browser double-submits or times out.
         if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", nonce):
@@ -1970,6 +1987,11 @@ def create_app(test_config=None):
         except IntegrityError:
             g.db.rollback()
             raise AssistantError("Tento požadavek již byl přijat; automatické opakování není povoleno.")
+        # Screen hint is untrusted client input: never grant data or permissions from it.
+        allowed_pages = {"home", "mail_hub", "mail_detail", "compose_mail",
+                         "database_hub", "task_hub", "project_hub", "project_detail",
+                         "account_hub", "superadmin", "unknown"}
+        page_context = page_context if page_context in allowed_pages else "unknown"
         pid = thread.project_id
         selected = project_or_403(pid) if pid else None
         recent = g.db.scalars(select(AssistantTurn).where(
@@ -1992,6 +2014,7 @@ def create_app(test_config=None):
                 projects=[selected] if selected else visible,
                 selected_project=selected, tasks=tasks_for_context,
                 recent_turns=list(reversed(recent)),
+                page_context=page_context,
             )
         except AssistantError:
             attempt.state = "failed"
@@ -2054,7 +2077,8 @@ def create_app(test_config=None):
         thread = user_thread(positive_id("thread_id"))
         question = required("body", 4000)
         try:
-            answer = send_ema_turn(thread, question, field("nonce", 80))
+            answer = send_ema_turn(thread, question, field("nonce", 80),
+                                   field("page_context", 60))
             return app.json.response({"thread_id": thread.id, "answer": answer})
         except AssistantError as ex:
             return app.json.response({"error": str(ex), "thread_id": thread.id}), 422

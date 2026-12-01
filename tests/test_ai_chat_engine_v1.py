@@ -78,7 +78,7 @@ def test_shared_chat_history_is_private_and_nonce_prevents_duplicate_billing(web
     detail = client.get(f"/assistant/threads/{thread_id}")
     assert detail.status_code == 200
     assert len(detail.get_json()["messages"]) == 2
-    assert b"Zkontroluj projekt" in client.get(f"/?project={app.ids['project']}&thread={thread_id}").data
+    assert "Pracovní nástěnka".encode() in client.get(f"/?project={app.ids['project']}&thread={thread_id}").data
     assert b"ema-chat-fab" in client.get("/mail").data
     assert b"ema-chat-fab" in client.get("/tasks").data
     with Session(app.extensions["ema_engine"]) as db:
