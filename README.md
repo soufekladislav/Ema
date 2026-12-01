@@ -1,10 +1,19 @@
 # EMA / Fresh HUB
 
-AI obchodní a projektová asistentka Fresh Crackers: **chat-first pracovní prostor pro firmy, klienty, e-maily, obchodní příležitosti, nabídky a projekty.**
+EMA je obchodní a projektová asistentka Fresh Crackers nad IMAP/SMTP poštou, jednotným CRM, projekty, úkoly a Fresh AI Engine. **Výchozí obrazovkou je pracovní nástěnka; Ema je dostupná jediným plovoucím chatem na každé obrazovce.** Ema vlastní obchodní agendu, Karel technické delivery.
 
-**Stav produktu (19. 11. 2026):** EMA běží na `hub.freshcrackers.cz`, ale přesná revize nasazená na Exonu **zatím není ověřená**. **Ops V1 je v GitHub main** ([PR #85](https://github.com/soufekladislav/Ema/pull/85), automatické testy prošly), ovšem produkční nasazení vyžaduje zálohu, aditivní migraci a restart Passenger. Uživatel otestoval poštovní rozhraní a potvrdil **úspěšnou instalaci PWA**. **Jednotný release EMA Mail V1.3 je sloučený do `main`** (squash commit `5653800`, [PR #84](https://github.com/soufekladislav/Ema/pull/84)); poslední společná vývojová větev prošla **109 automatickými testy**. V1.3 obsahuje šest finálních úprav pošty. Vyžaduje jednorázovou aditivní migraci `upgrade-db` pro výsledky IMAP/SMTP. PWA instalace neznamená automatické potvrzení všech mailových operací, Gmail OAuth, bezpečného vysypání Koše ani kompletní mobilní přejímky. **[Podrobný aktuální stav a plán](docs/EMA_STATUS_2026-11-18.md)**.
+## Aktuální doložený stav (1. 12. 2026)
 
-**Nová vývojová etapa (19. 11. 2026):** Inteligence / Fresh AI Engine a jednotný chat V1: serverově šifrovaný konektor v Superadminu, explicitní ověření klíče, samostatné soukromé rozhovory a Boban-style chatové tlačítko na každé přihlášené stránce. Jde o **kód připravený k vydání**, nikoli dosud ověřené produkční spojení. Po sloučení do main vyžaduje aditivní `upgrade-db` a nasazení na Exon. [Implementace a přejímka](docs/EMA_AI_CHAT_V1_DEPLOY.md).
+- **Kód `main`:** commit `9db304bf`, [GitHub Actions 188 passed](https://github.com/soufekladislav/Ema/actions/runs/46671012096); PR #104 (rozbalovací úkoly), #105 (dashboard/profil/AI), #107 (skutečný kontext úkolů/inline edit) a #108 (minimum hesla 11 znaků) jsou sloučené.
+- **Provozní potvrzení:** Ema běží na [hub.freshcrackers.cz](https://hub.freshcrackers.cz). Poslední dokumentovaný Ops manifest z 1. 12. potvrzuje funkční databázi, ale **neuvádí skutečně nasazený commit**; proto nelze zaměňovat `main` za prokazatelnou verzi Exonu. Uživatel poskytl screenshoty nástěnky/úkolů, ne kompletní produkční akceptaci.
+- **Implementováno v kódu:** multi-tenant základ, e-mailový klient, CRM/CSV/Fresh Core, projekty a úkoly, šifrovaný Fresh AI Engine read-only chat, nastavení účtu.
+- **Čeká:** #106 bezpečná obchodní rozesílka (souhlasy/suppression, dry-run, worker/limity), #98 historie kontaktů ze schránek, #97 Google People API, #74 Google OAuth, #40–#42 schvalované AI akce a část skutečných poštovních/projektových akceptací.
+- **Výchozí audit a priority:** [EMA inventura 1. 12. 2026](docs/EMA_AUDIT_2026-12-01.md); [PRD v1.6](docs/EMA_PROJECT_MAP.md); [Fresh Development Standard](docs/FRESH_DEVELOPMENT_STANDARD.md).
+- **GitHub Project #10:** https://github.com/users/soufekladislav/projects/10. Stav boardu nebyl přímo synchronizován ani ověřen; zdrojová Issues a PR jsou evidována v auditu.
+
+## Historická vydání
+
+Starší dokumenty níže popisují stav v jednotlivých dnech a **nesmějí se vydávat za současnou verzi**. Udržovat pro dohledatelnost migrací a oprav.
 
 ## Zdrojový kód a instalace
 
@@ -21,13 +30,14 @@ AI obchodní a projektová asistentka Fresh Crackers: **chat-first pracovní pro
 
 ## Dokumentace a řízení
 
-- **[Aktuální revize Emy – co existuje / co čeká na test / co chybí (19. 11. 2026)](docs/EMA_AUDIT_2026-11-19.md)**
+- **[Historická revize Emy k 19. 11. 2026](docs/EMA_AUDIT_2026-11-19.md)**
 - **[Provozní konzole a chráněný manifest – nasazení a bezpečnost](docs/EMA_OPS_V1_DEPLOY.md)**
 - [Historická revize (18. 11. 2026)](docs/EMA_STATUS_2026-11-18.md)
-- **[EMA Mail V1.3 – aktuální postup nasazení a závěrečné přejímky](docs/EMA_MAIL_V13_DEPLOY.md)**
+- **[EMA Mail V1.3 – historická přejímka](docs/EMA_MAIL_V13_DEPLOY.md)**
 - [EMA Mail V1.2 – předchozí historická verze](docs/EMA_MAIL_V12_DEPLOY.md)
-- [Master produktové zadání / mapa v1.3](docs/EMA_PROJECT_MAP.md)
+- [Master produktové zadání / mapa v1.6](docs/EMA_PROJECT_MAP.md)
 - [Původní realizační backlog (historický snímek 16. 11.)](docs/IMPLEMENTATION_BACKLOG.md)
+- **[Aktuální audit, klasifikace Issues a realizační plán (1. 12.)](docs/EMA_AUDIT_2026-12-01.md)**
 - [Řídicí Issue #1](https://github.com/soufekladislav/Ema/issues/1)
 - [GitHub Project #10](https://github.com/users/soufekladislav/projects/10)
 
@@ -38,10 +48,10 @@ AI obchodní a projektová asistentka Fresh Crackers: **chat-first pracovní pro
 - IMAP je zdrojem pošty, SMTP pro odeslání. Synchronizace je metadata-first a nikdy automaticky nestahuje a nearchivuje všechny přílohy.
 - AI připravuje návrhy; závazné akce se provádějí podle pravidel oprávnění a schvalování.
 - Ema vlastní obchodní projekty; Karel jejich technickou/development realizaci; Eda faktury; Boban akvizici; Linda sítě; Viki produktové katalogy.
-- UI vychází ze stylu Bobana: Poppins, levé menu, hlavní chat a pravé kontextové karty.
+- UI vychází ze stylu Bobana: Poppins, levé menu, **pracovní nástěnka a globální plovoucí chat Emy**. Pravé kontextové karty a akční AI workflow jsou další fáze.
 
 ## Bezpečnostní upozornění
 
 Nikdy neukládat do GitHubu historické produkční konfigurace, hesla, soubory .env, error logy ani klientskou poštu. Doména D-01 je potvrzena: `hub.freshcrackers.cz`. Před nasazením zajistit zálohu původní PHP Emy na stejné doméně.
 
-**GitHub Project #10:** Issues jsou propojené v epikách, ale skutečný stav položek boardu není v této revizi ověřený. Z aktuálního obsahu repozitáře je ověřeno 47 otevřených a 20 uzavřených Issues; 18 budoucích podúkolů bylo archivováno pro tuto etapu, nikoliv označeno za hotové. Průběžně aktualizovat dnešní revizi a synchronizovat board až na základě skutečné provozní přejímky.
+**Historická poznámka (18. 11. 2026):** tehdejší revize evidovala 47 otevřených / 20 uzavřených Issues, z toho 18 budoucích podúkolů bylo uzavřeno jako `not_planned`, nikoli `completed`. **Tato čísla už nejsou aktuální**; stav z 1. 12. a přehled pro Project #10 je v [novém auditu](docs/EMA_AUDIT_2026-12-01.md).
