@@ -16,6 +16,17 @@
   const status = drawer.querySelector("[data-ema-chat-status]");
   const newButton = drawer.querySelector("[data-ema-chat-new]");
   const csrf = drawer.dataset.csrf;
+  // Only a human-readable route hint; the server validates it and enforces ACL.
+  const currentPage = drawer.dataset.page || "unknown";
+  const pageLabels = {
+    home: "Pracovní nástěnka", mail_hub: "E-maily",
+    mail_detail: "Detail e-mailu", compose_mail: "Nový e-mail",
+    project_hub: "Projekty", project_detail: "Detail projektu",
+    database_hub: "Databáze / CRM", task_hub: "Úkoly",
+    account_hub: "Nastavení", superadmin: "Superadmin",
+  };
+  const pageLabel = drawer.querySelector("[data-ema-page-label]");
+  if (pageLabel) pageLabel.textContent = "Aktuálně: " + (pageLabels[currentPage] || "Pracovní prostředí");
   let current = null;
   let busy = false;
   let engineReady = false;
@@ -77,7 +88,11 @@
       opt.textContent = item.title.slice(0, 120) + (item.project_id ? " · projekt" : "");
       picker.append(opt);
     }
-    const chosen = preferred || current || data.threads[0]?.id || null;
+    // Prefer a conversation in the page's explicit project scope; no silent
+    // switch to another project's conversation just because it is newest.
+    const projectOnPage = drawer.dataset.project || "";
+    const scoped = data.threads.find(item => String(item.project_id || "") === projectOnPage);
+    const chosen = preferred || current || scoped?.id || null;
     picker.value = chosen ? String(chosen) : "";
     engineReady = Boolean(data.ready);
     if (!engineReady) {
@@ -150,6 +165,7 @@
       formData.append("thread_id", current);
       formData.append("body", question);
       formData.append("nonce", nonce);
+      formData.append("page_context", currentPage);
       const answer = await server("/assistant/api/message", formData);
       bubble("user", question, new Date().toISOString());
       bubble("assistant", answer.answer, new Date().toISOString());
