@@ -151,7 +151,8 @@ def base_context():
                or_(Project.organization_id.in_(org_ids), Project.id.in_(grant_ids)))
         .order_by(Project.name, Project.id).limit(250)
     ).all() if g.user else []
-    company_ids = {p.organization_id for p in visible_projects}
+    # Include member-owned firms even if they have no project yet.
+    company_ids = {p.organization_id for p in visible_projects} | set(org_ids)
     org_names = {
         org.id: org.name for org in g.db.scalars(
             select(Organization).where(Organization.id.in_(company_ids))
