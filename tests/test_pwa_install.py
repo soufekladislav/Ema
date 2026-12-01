@@ -117,8 +117,8 @@ def test_chat_uses_original_ema_avatar_not_a_letter(web_client):
     client = web_client
     login(client, "owner")
     page = client.get("/").get_data(as_text=True)
-    assert 'class="ema-avatar"><img' in page
-    assert 'class="ema-welcome-mark"><img' in page
+    assert 'class="ema-chat-fab"' in page
+    assert 'class="ema-global-chat-head"' in page
     assert "icons/ema-avatar.png" in page
     assert "icons/ema-source.jpg" in page
     assert "fresh-hub.png" not in page
