@@ -2097,7 +2097,7 @@ def create_app(test_config=None):
          .limit(200)).all() if selected else
          visible_tasks(g.db, scope_orgs, scope_projects))
         open_tasks = [task for task in all_visible_tasks if not task.done]
-        tasks_for_context = open_tasks[:50]
+        tasks_for_context = open_tasks[:35]
         task_projects = {p.id: p.name for p in ctx["accessible_projects"]}
         g.db.add(AssistantTurn(user_id=g.user.id, thread_id=thread.id, project_id=pid,
                                role="user", body=question))
