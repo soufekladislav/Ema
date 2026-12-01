@@ -31,3 +31,19 @@
  .ema-dashboard-metrics .metric{padding:14px}
  .ema-dashboard-metrics .metric strong{font-size:20px}
 }
+
+
+/* Dashboard task actions: small icons, no extra button rows. */
+.ema-dashboard-task>.ema-dashboard-task-name{flex:1;min-width:0}
+.ema-dashboard-task-name a{color:inherit;text-decoration:none}
+.ema-dashboard-task-name .ema-dashboard-task-link:hover,
+.ema-dashboard-task-name .ema-dashboard-task-project:hover{text-decoration:underline}
+.ema-dashboard-task-name .ema-dashboard-task-project{font-size:11px;color:#637263;overflow-wrap:anywhere}
+.ema-dashboard-task .ema-dashboard-due{margin-left:auto;white-space:nowrap;min-width:54px;text-align:right}
+.ema-dashboard-task>.ema-dashboard-task-tools{display:flex;flex-direction:row;align-items:center;gap:4px;flex:none}
+.ema-dashboard-task-tools form{margin:0}
+.ema-dashboard-task-tools .ema-task-icon-btn{width:30px;min-width:30px;height:30px;min-height:30px;font-size:16px}
+@media(max-width:630px){.ema-dashboard-task{gap:6px;padding:9px 6px}
+ .ema-dashboard-task .ema-dashboard-due{font-size:10px;min-width:46px}
+ .ema-dashboard-task-tools .ema-task-icon-btn{width:28px;min-width:28px;height:28px;min-height:28px}
+}
