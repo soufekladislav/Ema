@@ -2,7 +2,7 @@
 
 > **Projekt:** EMA — AI obchodní a projektová asistentka Fresh Crackers  
 > **Typ dokumentu:** Master specification / Product Requirements Document (PRD) / Project Map  
-> **Verze dokumentu:** 1.3 (doplněno: chat jako primární ovládání, Boban-style login, bezpečný pilot Fresh AI Engine)  
+> **Verze dokumentu:** 1.6 (doplněno: 1. 12. 2026 nástěnka jako úvod, globální kontextová Ema, účet a bezpečné obchodní rozesílání)  
 > **Datum aktualizace:** 20. 11. 2026  
 > **Stav projektu:** Master zadání; Python V0.1 lokálně spuštěna, další funkcionality ve vývoji. Zde popsané plánované funkce nejsou automaticky implementované.  
 > **Cílová technologie:** Python + Flask + MariaDB, provoz typu Passenger/cPanel  
@@ -22,6 +22,7 @@
 | **1.3** | **17. 11. 2026** | **Upřesnění: primární obrazovkou je chat s Emou, projekt je jeho kontext, nikoli katalog karet; přihlášení vizuálně podle Bobana; pilotní AI pouze nad schváleným datovým rozsahem** |
 | **1.4** | **20. 11. 2026** | **Potvrzení pořadí F1: CRM jako další milník, WP registrace + Elementor Submissions, CSV a hledání podle zdrojů** |
 | **1.5** | **20. 11. 2026** | **Upřesnění integrace: znovu použít existující firemní účetní READ propojení pro Edu, nepřidávat nové nezávislé klíče a přepínače; kontrola přístupu k CRM zůstává v Emě** |
+| **1.6** | **1. 12. 2026** | **Pracovní nástěnka jako výchozí stránka; Ema v jednom globálním plovoucím chatu s omezeným kontextem aktuální obrazovky. Účet: jméno/heslo, login oko. Bezpečné marketingové rozesílání samostatně podle #106.** |
 
 **Terminologie:** „**Firma (pracovní prostor)**“ = zákaznická/uživatelská organizace provozující Emu (`organizations`); „**klientská firma**“ = kontakt či odběratel vedený v CRM (`companies`). Tyto dvě odlišné věci nesmějí mít společná oprávnění ani jeden identifikátor.
 
@@ -31,6 +32,10 @@
 
 Přihlašovací obrazovka použije dvousloupcový layout, logo a původní úvodní obrázek z PHP Emy, s textem odpovídajícím současnému produktu. **Podrobnosti a kritéria:** [UX — Project First](UX_PROJECT_FIRST.md). Toto novější rozhodnutí má přednost před staršími návrhy, které označují firmu za hlavní pracovní prostor.
 
+
+### Nejnovější nadřazené UX rozhodnutí 1. 12. 2026 – dashboard-first (verze 1.6)
+
+**Výchozí stránka je pracovní nástěnka, nikoli velký chat.** Jeden globální chat Emy zůstává pod plovoucím tlačítkem na všech obrazovkách; kontext aktuální obrazovky je pouze autorizovaná nápověda pro AI, nikdy rozšíření datových práv. Historie chatu je zachována. Toto rozhodnutí **nahrazuje pouze volbu výchozí obrazovky** z verze 1.3, nikoli její požadavky na oddělení firem a projektů. Podrobnosti, marketingová fronta a přejímka: [Rozhodnutí 1. 12. 2026](EMA_DECISIONS_2026-12-01.md), [Issue #106](https://github.com/soufekladislav/Ema/issues/106).
 
 ### Nadřazené doplnění — chat-first verze 1.3
 
