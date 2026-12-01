@@ -27,8 +27,23 @@
       {% set past_due = t.due_at and t.due_at.date() < today %}
       {% set due_today = t.due_at and t.due_at.date() == today %}
       <div class="ema-dashboard-task{{ ' is-overdue' if past_due else ' is-today' if due_today else '' }}">
-        <div><strong>{{ t.title }}</strong><small>{{ reminder_projects.get(t.project_id, 'Firemní úkol') }}</small></div>
-        <span>{{ 'Po termínu' if past_due else 'Dnes' if due_today else t.due_at.strftime('%d.%m.') if t.due_at else 'Bez termínu' }}</span>
+        <div class="ema-dashboard-task-name">
+          <a class="ema-dashboard-task-link" href="{{ url_for('task_hub', task=t.id) }}" title="Otevřít celý detail úkolu"><strong>{{ t.title }}</strong></a>
+          {% if t.project_id and t.project_id in reminder_projects %}
+          <a class="ema-dashboard-task-project" href="{{ url_for('project_detail', project_id=t.project_id) }}">{{ reminder_projects[t.project_id] }}</a>
+          {% else %}<small>Firemní úkol</small>{% endif %}
+        </div>
+        <span class="ema-dashboard-due">{{ 'Po termínu' if past_due else 'Dnes' if due_today else t.due_at.strftime('%d.%m.') if t.due_at else 'Bez termínu' }}</span>
+        {% if t.id in reminder_editable_ids %}
+        <div class="ema-dashboard-task-tools">
+          <a class="ema-task-icon-btn" title="Upravit úkol" aria-label="Upravit úkol: {{ t.title }}" href="{{ url_for('task_hub', task=t.id, field='title') }}">✎</a>
+          <form method="post" action="{{ url_for('toggle_task_hub', task_id=t.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="return_dashboard" value="1">
+            <button type="submit" class="ema-task-icon-btn" title="Dokončit úkol" aria-label="Dokončit úkol: {{ t.title }}">✓</button>
+          </form>
+        </div>
+        {% endif %}
       </div>
       {% else %}<p class="muted">Žádné otevřené úkoly.</p>{% endfor %}
     </section>
