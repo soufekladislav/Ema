@@ -88,7 +88,7 @@ def test_project_index_is_primary_and_project_can_be_created(client):
     start = client.get("/")
     assert b"Moje projekty" in start.data
     assert "Obchodní projekt".encode() in start.data
-    assert b'name="organization_id"' in start.data
+    assert b'name="organization_id"' in client.get("/projects").data
     created = client.post("/projects", data={
         "csrf_token": csrf(client), "organization_id": str(org_id),
         "name": "Pilotni zakazka", "description": "Vyvoj a obchod"
@@ -139,14 +139,15 @@ def test_hero_art_in_sidebar_and_project_chat(client):
     assert b"icons/ema-source.jpg" in chat_html
 
 
-def test_assistant_home_is_primary_and_ai_is_explicitly_disabled(client):
+def test_dashboard_is_primary_and_ai_drawer_stays_available(client):
     assert login(client, "alice@example.cz", "a-password-12345").status_code == 302
     html = client.get("/").data
-    assert "Co dnes".encode() in html
-    assert "Chat s Emou".encode() in html
-    assert "AI zatím není připojena.".encode() in html
-    assert b'/assistant' in html
-    assert b'name="project_id"' in html
+    assert "Pracovní nástěnka".encode() in html
+    assert "Nejbližší úkoly".encode() in html
+    assert b'data-ema-chat-drawer' in html
+    assert b'data-ema-chat-open' in html
+    assert b'data-page="home"' in html
+    assert client.get("/assistant/threads").get_json()["ready"] is False
 
 
 def test_assistant_conversation_uses_selected_project_and_persists_personally(client, monkeypatch):
@@ -169,9 +170,18 @@ def test_assistant_conversation_uses_selected_project_and_persists_personally(cl
     assert [p.name for p in captured["projects"]] == ["Obchodní projekt"]
     result = client.get(response.headers["Location"])
     assert result.status_code == 200
-    assert "Na čem pracujeme?".encode() in result.data
-    assert "Nic jsem nezměnila.".encode() in result.data
+    assert "Pracovní nástěnka".encode() in result.data
+    # The original conversation still exists, only the full-page chat UI is removed.
     assert "Na čem pracujeme?".encode() not in client.get("/").data
+    from ema.models import AssistantThread
+    from sqlalchemy.orm import Session
+    with Session(client.application.extensions["ema_engine"]) as db:
+        thread = db.scalar(select(AssistantThread).where(AssistantThread.project_id == project_id))
+        thread_id = thread.id
+    history = client.get(f"/assistant/threads/{thread_id}")
+    assert history.status_code == 200
+    assert history.get_json()["messages"][0]["text"] == "Na čem pracujeme?"
+    assert "Nic jsem nezměnila." in history.get_json()["messages"][1]["text"]
     from sqlalchemy.orm import Session
     with Session(client.application.extensions["ema_engine"]) as db:
         turns = db.scalars(select(AssistantTurn).order_by(AssistantTurn.id)).all()
