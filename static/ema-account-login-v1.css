@@ -1,0 +1,13 @@
+/* Account profile and accessible login password reveal. */
+.ema-password-wrap{position:relative;display:block;width:100%;min-width:0}
+.ema-password-wrap>input{width:100%;padding-right:49px!important}
+.ema-password-toggle{position:absolute;right:4px;top:50%;transform:translateY(-50%);
+  display:flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;
+  padding:0;border:0;border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+.ema-password-toggle:hover,.ema-password-toggle:focus-visible{background:rgba(158,196,21,.18);outline:2px solid #9ec415;outline-offset:-2px}
+.ema-password-toggle[aria-pressed="true"]{color:#668608}
+.ema-my-profile{max-width:760px}
+.ema-my-profile>.formstack{max-width:550px;margin:12px 0 16px}
+.ema-password-settings{padding:10px 0;border-top:1px solid #e3e9df}
+.ema-password-settings>summary{cursor:pointer;font-size:13px;font-weight:650}
+.ema-password-settings>.formstack{margin:15px 0 0;max-width:550px}
