@@ -46,6 +46,7 @@ PROJ_STATES = ("planning", "active", "paused", "completed")
 PROJECT_KINDS = ("shop", "campaign", "development", "other")
 ORG_ROLES = ("owner", "admin", "member")
 PROJECT_ROLES = ("manager", "editor", "viewer")
+MIN_LOGIN_PASSWORD_LENGTH = 11
 
 
 def prague_today():
@@ -2054,8 +2055,8 @@ def create_app(test_config=None):
         if not check_password_hash(g.user.password_hash, old):
             flash("Současné heslo není správné.", "error")
             return redirect(url_for("account_hub"))
-        if not 12 <= len(new) <= 128 or new != confirmation or new == old:
-            flash("Nové heslo musí mít 12–128 znaků, být odlišné a obě zadání se musí shodovat.", "error")
+        if not MIN_LOGIN_PASSWORD_LENGTH <= len(new) <= 128 or new != confirmation or new == old:
+            flash("Nové heslo musí mít 11–128 znaků, být odlišné a obě zadání se musí shodovat.", "error")
             return redirect(url_for("account_hub"))
         g.user.password_hash = generate_password_hash(new)
         audit("account.password.change", str(g.user.id))
@@ -2984,8 +2985,8 @@ def create_app(test_config=None):
         if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
             abort(400, description="Neplatná e-mailová adresa")
         password = request.form.get("password") or ""
-        if len(password) < 12:
-            abort(400, description="Heslo musí mít nejméně 12 znaků")
+        if len(password) < MIN_LOGIN_PASSWORD_LENGTH:
+            abort(400, description="Heslo musí mít nejméně 11 znaků")
         g.db.add(User(email=email, name=required("name", 120), password_hash=generate_password_hash(password)))
         audit("user.create", email)
         try:
@@ -3037,8 +3038,8 @@ def create_app(test_config=None):
         """One-time superadmin, credentials from environment, never CLI args."""
         email = (os.getenv("EMA_BOOTSTRAP_EMAIL") or "").strip().lower()
         password = os.getenv("EMA_BOOTSTRAP_PASSWORD") or ""
-        if not email or len(password) < 12:
-            raise click.ClickException("Nastavte EMA_BOOTSTRAP_EMAIL a EMA_BOOTSTRAP_PASSWORD (min. 12 znaků)")
+        if not email or len(password) < MIN_LOGIN_PASSWORD_LENGTH:
+            raise click.ClickException("Nastavte EMA_BOOTSTRAP_EMAIL a EMA_BOOTSTRAP_PASSWORD (min. 11 znaků)")
         db = SessionLocal()
         try:
             if db.scalar(select(User.id).where(User.email == email)):
