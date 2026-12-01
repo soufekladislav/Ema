@@ -1445,7 +1445,8 @@ def create_app(test_config=None):
                               crm_kind="", crm_site="", crm_selected_org="",
                               crm_page=1, crm_has_next=has_next, crm_upgrade_required=True,
                               crm_email_review_ids=crm_email_review_ids(contacts),
-                              crm_stats={"total": total_contacts or 0, "users": 0,
+                              mail_harvest_ready=False, mail_harvest_totals={},
+                              crm_stats={"total": total_contacts or 0, "mail": 0, "users": 0,
                                          "forms": 0, "csv": 0, "companies": len(companies)})
         requested_org = (request.args.get("org") or "").strip()
         if requested_org and (not requested_org.isdigit() or int(requested_org) not in ids):
@@ -1493,6 +1494,21 @@ def create_app(test_config=None):
                      "forms": source_counts.get("elementor_submissions", 0),
                      "csv": source_counts.get("csv", 0),
                      "companies": company_count or 0}
+        harvest_ready = {"mail_harvest_cursors", "mail_harvest_reviews"}.issubset(
+            set(inspect(g.db.get_bind()).get_table_names()))
+        harvest_totals = {}
+        if harvest_ready and ids:
+            harvest_totals = {
+                "scanned": g.db.scalar(select(func.coalesce(func.sum(MailHarvestCursor.scanned), 0)).where(
+                    MailHarvestCursor.organization_id.in_(ids))) or 0,
+                "folders": g.db.scalar(select(func.count(MailHarvestCursor.id)).where(
+                    MailHarvestCursor.organization_id.in_(ids))) or 0,
+                "complete_folders": g.db.scalar(select(func.count(MailHarvestCursor.id)).where(
+                    MailHarvestCursor.organization_id.in_(ids),
+                    MailHarvestCursor.complete.is_(True))) or 0,
+                "review": g.db.scalar(select(func.count(MailHarvestReview.id)).where(
+                    MailHarvestReview.organization_id.in_(ids))) or 0,
+            }
         companies = g.db.scalars(select(Company).where(Company.organization_id.in_(ids))
             .order_by(Company.name).limit(250)).all() if ids else []
         sources = g.db.scalars(select(FreshCoreSource).where(
@@ -1526,6 +1542,8 @@ def create_app(test_config=None):
                           crm_sites=sites, crm_query=q, crm_kind=kind, crm_site=site,
                           crm_selected_org=requested_org, crm_page=page,
                           crm_has_next=has_next, crm_stats=crm_stats,
+                          mail_harvest_ready=harvest_ready,
+                          mail_harvest_totals=harvest_totals,
                           crm_email_review_ids=crm_email_review_ids(contacts))
 
     @app.post("/database/sources")
