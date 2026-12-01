@@ -31,4 +31,4 @@ Viz [P0 #106](https://github.com/soufekladislav/Ema/issues/106):
 5. Záloha Exon, přesně identifikovaný commit, restart Passenger, provozní fingerprint, aktuální provozní manifest; porovnat s main.
 6. Pošta: ověřit poslední `mail.sync_error=1` logem a správným mailbox ACL. Bez živého IMAP/SMTP testu nepovažovat za opraveno.
 
-**Stav:** GITHUB implementace v PR #105 (UI/account/context). Produkční deployment, SMTP kampaň a akceptace ještě neprovedeny.
+**Aktuální stav kódu (1. 12. 2026):** PR #105 (UI/účet/kontext), #107 (aktuální úkoly pro AI a editační detaily) a #108 (minimum hesla 11 znaků) jsou **merged do main**; [GitHub CI: 188 passed](https://github.com/soufekladislav/Ema/actions/runs/46671012096). **Skutečný deployment SHA ani provozní přejímka na Exonu nejsou doložené.** Bezpečná obchodní SMTP kampaň je stále pouze naplánovaná v #106. [Aktuální audit a backlog](EMA_AUDIT_2026-12-01.md).
