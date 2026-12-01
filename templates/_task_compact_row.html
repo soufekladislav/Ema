@@ -19,7 +19,7 @@
     </form>
   </details>
   {% else %}
-  <div class="ema-task-field-view is-readonly">
+  <div class="ema-task-field-view is-readonly" data-task-field="{{ key }}">
     <span class="ema-task-field-label">{{ label }}</span>
     <span class="ema-task-field-value">{{ display }}</span>
   </div>
