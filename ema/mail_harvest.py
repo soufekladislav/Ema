@@ -6,7 +6,7 @@ from email.utils import getaddresses, parsedate_to_datetime
 import re
 from sqlalchemy import select
 from .mail_service import MailError, _connect, quote_mailbox_name
-from .mail_folders import _discover_on_client, decode_modified_utf7
+from .mail_folders import _discover_on_client, decode_modified_utf7, parse_list_line
 from .models import Contact, ContactOrigin, Mailbox, MailFolder, MailHarvestCursor, MailHarvestReview, now
 
 HEADER_REQUEST = "(UID BODY.PEEK[HEADER.FIELDS (FROM TO CC REPLY-TO DATE LIST-ID LIST-UNSUBSCRIBE PRECEDENCE AUTO-SUBMITTED X-SPAM-FLAG X-SPAM-STATUS)])"
@@ -185,7 +185,16 @@ def harvest_mailbox(db, box, key, *, budget=250, batch_size=50, cache=None):
             own_addresses.update((clean_address(candidate.address), clean_address(candidate.username),
                                   clean_address(candidate.smtp_username)))
         own_addresses.discard("")
-        folders = db.scalars(select(MailFolder).where(MailFolder.mailbox_id == box.id).order_by(MailFolder.name)).all()
+        # Old folder rows remain in our index after IMAP DELETE. Never let a
+        # stale local reference block the history scan of existing folders.
+        status, listed = client.list()
+        if status != "OK":
+            raise MailError("IMAP server neposkytl aktuální složky")
+        available = {parsed[0] for raw in (listed or [])[:300]
+                     if (parsed := parse_list_line(raw)) is not None}
+        folders = db.scalars(select(MailFolder).where(
+            MailFolder.mailbox_id == box.id,
+            MailFolder.name.in_(available)).order_by(MailFolder.name)).all() if available else []
         for folder in folders:
             if skip_folder(folder):
                 stats["skipped_folders"] += 1
