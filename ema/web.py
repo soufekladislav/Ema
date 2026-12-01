@@ -1957,6 +1957,39 @@ def create_app(test_config=None):
                           account_mailboxes=sorted(boxes, key=lambda b: b.address.lower()),
                           editable_mailbox_ids={b.id for b in boxes if b.organization_id in admin_org_ids})
 
+    @app.post("/account/profile")
+    @login_required
+    def update_my_profile():
+        """Edit the signed-in user's display name, not company/mail identities."""
+        name = required("name", 120)
+        if len(name) < 2 or any(ord(char) < 32 for char in name):
+            abort(400, description="Zobrazované jméno musí obsahovat 2–120 znaků")
+        g.user.name = name
+        audit("account.profile.change", str(g.user.id))
+        g.db.commit()
+        flash("Zobrazované jméno bylo změněno.", "success")
+        return redirect(url_for("account_hub"))
+
+    @app.post("/account/password")
+    @login_required
+    def change_my_password():
+        """Current password required; do not log, return, or email credentials."""
+        old = request.form.get("current_password") or ""
+        new = request.form.get("new_password") or ""
+        confirmation = request.form.get("confirm_password") or ""
+        if not check_password_hash(g.user.password_hash, old):
+            flash("Současné heslo není správné.", "error")
+            return redirect(url_for("account_hub"))
+        if not 12 <= len(new) <= 128 or new != confirmation or new == old:
+            flash("Nové heslo musí mít 12–128 znaků, být odlišné a obě zadání se musí shodovat.", "error")
+            return redirect(url_for("account_hub"))
+        g.user.password_hash = generate_password_hash(new)
+        audit("account.password.change", str(g.user.id))
+        g.db.commit()
+        session.clear()
+        flash("Heslo bylo změněno. Přihlas se novým heslem.", "success")
+        return redirect(url_for("login"))
+
     def send_ema_turn(thread, question, nonce):
         # Record a unique attempt before a single billable request. Never repeat
         # an uncertain request when the browser double-submits or times out.
