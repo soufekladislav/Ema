@@ -144,7 +144,11 @@ def scan_folder_batch(db, box, client, folder, own_addresses, cache, *, batch_si
     if cursor.uidvalidity != validity:
         cursor.uidvalidity, cursor.last_uid = validity, 0
         cursor.complete, cursor.scanned = False, 0
-    typ, result = client.uid("SEARCH", None, "ALL")
+    if cursor.last_uid:
+        # Keep incremental scans cheap even after a mailbox has 100k messages.
+        typ, result = client.uid("SEARCH", None, "UID", str(cursor.last_uid + 1) + ":*")
+    else:
+        typ, result = client.uid("SEARCH", None, "ALL")
     if typ != "OK":
         raise MailError("IMAP UID SEARCH selhalo")
     ids = sorted({int(x) for x in (result[0] or b"").split() if x.isdigit() and int(x) > cursor.last_uid})
