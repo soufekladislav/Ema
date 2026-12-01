@@ -30,12 +30,12 @@ Starší dokumenty níže popisují stav v jednotlivých dnech a **nesmějí se 
 
 ## Dokumentace a řízení
 
-- **[Aktuální revize Emy – co existuje / co čeká na test / co chybí (19. 11. 2026)](docs/EMA_AUDIT_2026-11-19.md)**
+- **[Historická revize Emy k 19. 11. 2026](docs/EMA_AUDIT_2026-11-19.md)**
 - **[Provozní konzole a chráněný manifest – nasazení a bezpečnost](docs/EMA_OPS_V1_DEPLOY.md)**
 - [Historická revize (18. 11. 2026)](docs/EMA_STATUS_2026-11-18.md)
-- **[EMA Mail V1.3 – aktuální postup nasazení a závěrečné přejímky](docs/EMA_MAIL_V13_DEPLOY.md)**
+- **[EMA Mail V1.3 – historická přejímka](docs/EMA_MAIL_V13_DEPLOY.md)**
 - [EMA Mail V1.2 – předchozí historická verze](docs/EMA_MAIL_V12_DEPLOY.md)
-- [Master produktové zadání / mapa v1.3](docs/EMA_PROJECT_MAP.md)
+- [Master produktové zadání / mapa v1.6](docs/EMA_PROJECT_MAP.md)
 - [Původní realizační backlog (historický snímek 16. 11.)](docs/IMPLEMENTATION_BACKLOG.md)
 - **[Aktuální audit, klasifikace Issues a realizační plán (1. 12.)](docs/EMA_AUDIT_2026-12-01.md)**
 - [Řídicí Issue #1](https://github.com/soufekladislav/Ema/issues/1)
@@ -54,4 +54,4 @@ Starší dokumenty níže popisují stav v jednotlivých dnech a **nesmějí se 
 
 Nikdy neukládat do GitHubu historické produkční konfigurace, hesla, soubory .env, error logy ani klientskou poštu. Doména D-01 je potvrzena: `hub.freshcrackers.cz`. Před nasazením zajistit zálohu původní PHP Emy na stejné doméně.
 
-**Historická poznámka k boardu (18. 11.):** , ale skutečný stav položek boardu není v této revizi ověřený. Z aktuálního obsahu repozitáře je ověřeno 47 otevřených a 20 uzavřených Issues; 18 budoucích podúkolů bylo archivováno pro tuto etapu, nikoliv označeno za hotové. Průběžně aktualizovat dnešní revizi a synchronizovat board až na základě skutečné provozní přejímky.
+**Historická poznámka (18. 11. 2026):** tehdejší revize evidovala 47 otevřených / 20 uzavřených Issues, z toho 18 budoucích podúkolů bylo uzavřeno jako `not_planned`, nikoli `completed`. **Tato čísla už nejsou aktuální**; stav z 1. 12. a přehled pro Project #10 je v [novém auditu](docs/EMA_AUDIT_2026-12-01.md).
