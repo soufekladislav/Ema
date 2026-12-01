@@ -2,7 +2,7 @@
 {% macro task_field(label, key, display, can_edit) %}
   {% if can_edit %}
   <details class="ema-task-field-editor" data-task-field="{{ key }}">
-    <summary class="ema-task-field-view" title="Upravit {{ label|lower }}">
+    <summary class="ema-task-field-view" aria-label="Upravit úkol – {{ label }}" title="Upravit {{ label|lower }}">
       <span class="ema-task-field-label">{{ label }}</span>
       <span class="ema-task-field-value">{{ display }}</span>
       <span class="ema-task-pencil" aria-hidden="true">✎</span>
