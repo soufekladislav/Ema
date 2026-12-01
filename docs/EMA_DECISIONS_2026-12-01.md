@@ -12,7 +12,7 @@ Uživatelské rozhodnutí 1. 12. 2026 má přednost v otázce hlavní obrazovky:
 
 ## Uživatelský účet
 - Zobrazované jméno: upravuje pouze přihlášený uživatel své `User.name`, nikoliv identitu firmy nebo odesílatele SMTP.
-- Heslo: ověření původního, nové 12–128 znaků, potvrzení, hash Werkzeug, audit a odhlášení. **Přihlašovací heslo Emy není heslem IMAP/SMTP.** V budoucnu doplnit zneplatnění všech souběžných relací při změně hesla.
+- Heslo: ověření původního, nové 11–128 znaků, potvrzení, hash Werkzeug, audit a odhlášení. **Přihlašovací heslo Emy není heslem IMAP/SMTP.** V budoucnu doplnit zneplatnění všech souběžných relací při změně hesla.
 - Login: ikona oka pouze lokálně přepíná typ input password/text a respektuje klávesnici a aria štítky; heslo neukládá ani nikam neposílá navíc.
 
 ## Obchodní oslovení (bez implementace odesílání v tomto PR)
