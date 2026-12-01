@@ -50,7 +50,9 @@ def test_tasks_are_compact_until_open_and_today_overdue_are_prioritized(web_clie
     assert 'is-today' in today.split(">", 1)[0]
     assert 'data-task-urgency="today"' in today.split(">", 1)[0]
     assert 'Dnes' in today.split("</summary>", 1)[0]
-    assert 'ema-task-compact-description' in today
+    assert 'ema-task-detail-fields' in today
+    assert 'data-task-field="description"' in today
+    assert 'data-task-field="organization_id"' in today
     assert 'Upravit úkol' in today
     assert 'Dokončit úkol' in today
 

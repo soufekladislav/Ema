@@ -38,7 +38,7 @@ def test_project_hub_and_detail_show_assigned_tasks_and_editing(web_client):
     assert "otevřených úkolů" in overview
     detail = client.get(f"/project/{pid}").get_data(as_text=True)
     assert "Sepsat rozsah a cenu." in detail
-    assert f"/tasks/{tid}/edit" in detail
+    assert f"/tasks/{tid}/field" in detail
     assert "Chat s Emou nad projektem" in detail
 
     response = client.post(f"/tasks/{tid}/edit", data={

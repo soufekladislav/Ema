@@ -151,7 +151,8 @@ def base_context():
                or_(Project.organization_id.in_(org_ids), Project.id.in_(grant_ids)))
         .order_by(Project.name, Project.id).limit(250)
     ).all() if g.user else []
-    company_ids = {p.organization_id for p in visible_projects}
+    # Include member-owned firms even if they have no project yet.
+    company_ids = {p.organization_id for p in visible_projects} | set(org_ids)
     org_names = {
         org.id: org.name for org in g.db.scalars(
             select(Organization).where(Organization.id.in_(company_ids))
@@ -470,10 +471,20 @@ def create_app(test_config=None):
         ctx, scope_orgs, scoped_projects = current_scope()
         visible = ctx["accessible_projects"]
         reminders = [t for t in visible_tasks(g.db, scope_orgs, scoped_projects) if not t.done][:8]
+        reminder_editable_ids = set()
+        for task in reminders:
+            try:
+                if task.project_id:
+                    project_access(g.db, g.user.id, task.project_id, write=True)
+                else:
+                    organization_access(g.db, g.user.id, task.organization_id, write=True)
+                reminder_editable_ids.add(task.id)
+            except Forbidden:
+                continue
         return render("home", projects=scoped_projects, selected_project=selected,
-                      reminders=reminders,
+                      reminders=reminders, reminder_editable_ids=reminder_editable_ids,
                       reminder_projects={p.id: p.name for p in visible},
-                      today=datetime.now(ZoneInfo("Europe/Prague")).date(),
+                      today=prague_today(),
                       is_first_setup=not bool(ctx["orgs"]))
 
     @app.post("/account/scope")
@@ -1829,10 +1840,12 @@ def create_app(test_config=None):
                 abort(403)
 
     def task_redirect(task):
+        if field("return_dashboard", 5) == "1":
+            return redirect(url_for("home"))
         requested = positive_id("return_project")
         if requested and task.project_id == requested:
             return redirect(url_for("project_detail", project_id=requested))
-        return redirect(url_for("task_hub"))
+        return redirect(url_for("task_hub", task=task.id))
 
     @app.get("/tasks")
     @login_required
@@ -1840,8 +1853,15 @@ def create_app(test_config=None):
         ctx, orgs, projects = current_scope()
         tasks = visible_tasks(g.db, orgs, projects)
         editable = set()
+        writable_orgs = []
+        for org in ctx["orgs"]:
+            try:
+                organization_access(g.db, g.user.id, org.id, write=True)
+                writable_orgs.append(org)
+            except Forbidden:
+                continue
         writable_projects = set()
-        for project in projects:
+        for project in ctx["accessible_projects"]:
             try:
                 project_access(g.db, g.user.id, project.id, write=True)
                 writable_projects.add(project.id)
@@ -1859,7 +1879,8 @@ def create_app(test_config=None):
         today = prague_today()
         return render_hub("tasks", tasks=tasks, eligible_orgs=orgs, projects=projects,
                           editable_task_ids=editable, writable_project_ids=writable_projects,
-                          writable_org_ids={o.id for o in orgs},
+                          writable_org_ids={o.id for o in writable_orgs},
+                          writable_orgs=writable_orgs, all_editable_projects=ctx["accessible_projects"],
                           project_lookup={p.id:p for p in ctx["accessible_projects"]},
                           today=today,
                           due_today_count=sum(not t.done and t.due_at is not None
@@ -1924,6 +1945,65 @@ def create_app(test_config=None):
         audit("task.edit", task.id, task.organization_id)
         g.db.commit()
         flash("Úkol upraven", "success")
+        return task_redirect(task)
+
+    @app.post("/tasks/<int:task_id>/field")
+    @login_required
+    def update_task_field_hub(task_id):
+        """One field at a time: no silent overwrite of the remaining task."""
+        task = g.db.get(Task, task_id)
+        if task is None:
+            abort(404)
+        task_write_access(task)
+        name = required("field", 30)
+        value = field("value", 5000)
+        if name == "title":
+            if not value or len(value) > 240:
+                abort(400, description="Název úkolu musí mít 1 až 240 znaků")
+            task.title = value
+        elif name == "description":
+            task.description = value
+        elif name == "due":
+            try:
+                task.due_at = datetime.strptime(value, "%Y-%m-%d") if value else None
+            except ValueError:
+                abort(400, description="Neplatný termín úkolu")
+        elif name == "organization_id":
+            if not value.isdigit() or int(value) < 1:
+                abort(400, description="Vyberte firmu")
+            destination_id = int(value)
+            # Even project-only editors must not move tasks to the company
+            # space. Require write access to BOTH origin and destination.
+            try:
+                organization_access(g.db, g.user.id, task.organization_id, write=True)
+                organization_access(g.db, g.user.id, destination_id, write=True)
+            except Forbidden:
+                abort(403)
+            if task.organization_id != destination_id:
+                previous_org = task.organization_id
+                task.organization_id = destination_id
+                task.project_id = None  # Projects never cross organization ownership.
+                audit("task.organization.change.out", task.id, previous_org)
+                audit("task.organization.change.in", task.id, destination_id)
+                flash("Firma změněna. Původní projekt byl odpojen; případně vyber nový.", "success")
+        elif name == "project_id":
+            if value and (not value.isdigit() or int(value) < 1):
+                abort(400, description="Neplatný projekt")
+            new_project_id = int(value) if value else None
+            if new_project_id:
+                project = project_or_403(new_project_id, write=True)
+                if project.organization_id != task.organization_id:
+                    abort(400, description="Projekt patří jiné firmě. Nejdřív změň firmu úkolu.")
+            else:
+                try:
+                    organization_access(g.db, g.user.id, task.organization_id, write=True)
+                except Forbidden:
+                    abort(403)
+            task.project_id = new_project_id
+        else:
+            abort(400, description="Tuto položku úkolu nelze upravovat")
+        audit("task.field.edit", f"{task.id}:{name}", task.organization_id)
+        g.db.commit()
         return task_redirect(task)
 
     @app.post("/tasks/<int:task_id>/toggle")
@@ -2007,10 +2087,18 @@ def create_app(test_config=None):
         recent = g.db.scalars(select(AssistantTurn).where(
             AssistantTurn.user_id == g.user.id, AssistantTurn.thread_id == thread.id
         ).order_by(AssistantTurn.id.desc()).limit(8)).all()
-        visible = base_context()["scoped_projects"]
-        tasks_for_context = g.db.scalars(select(Task).where(
+        ctx, scope_orgs, scope_projects = current_scope()
+        visible = [selected] if selected else scope_projects
+        # The dashboard lists tasks even without a selected project. The
+        # assistant must read from the exact same authorized task scope.
+        all_visible_tasks = (g.db.scalars(select(Task).where(
             Task.project_id == pid, Task.organization_id == selected.organization_id
-        ).order_by(Task.id.desc()).limit(30)).all() if selected else []
+        ).order_by(Task.done, Task.due_at.is_(None), Task.due_at.asc(), Task.id.desc())
+         .limit(200)).all() if selected else
+         visible_tasks(g.db, scope_orgs, scope_projects))
+        open_tasks = [task for task in all_visible_tasks if not task.done]
+        tasks_for_context = open_tasks[:35]
+        task_projects = {p.id: p.name for p in ctx["accessible_projects"]}
         g.db.add(AssistantTurn(user_id=g.user.id, thread_id=thread.id, project_id=pid,
                                role="user", body=question))
         if thread.title == "Nový rozhovor":
@@ -2025,6 +2113,9 @@ def create_app(test_config=None):
                 selected_project=selected, tasks=tasks_for_context,
                 recent_turns=list(reversed(recent)),
                 page_context=page_context,
+                task_count=len(open_tasks),
+                task_list_truncated=len(open_tasks) > len(tasks_for_context) or len(all_visible_tasks) >= 200,
+                task_project_names=task_projects,
             )
         except AssistantError:
             attempt.state = "failed"
@@ -2383,9 +2474,28 @@ def create_app(test_config=None):
             if getattr(ex, "code", None) != 403:
                 raise
             can_edit = False
+        ctx = base_context()
+        writable_orgs = []
+        for org in ctx["orgs"]:
+            try:
+                organization_access(g.db, g.user.id, org.id, write=True)
+                writable_orgs.append(org)
+            except Forbidden:
+                continue
+        writable_project_ids = set()
+        for candidate in ctx["accessible_projects"]:
+            try:
+                project_access(g.db, g.user.id, candidate.id, write=True)
+                writable_project_ids.add(candidate.id)
+            except Forbidden:
+                continue
         return render_hub("project", project=project, tasks=rows,
                           project_opportunities=opps, can_edit_project=can_edit,
                           can_manage=role in ("owner", "admin"),
+                          writable_orgs=writable_orgs,
+                          writable_org_ids={o.id for o in writable_orgs},
+                          all_editable_projects=ctx["accessible_projects"],
+                          writable_project_ids=writable_project_ids,
                           project_open_tasks=sum(not t.done for t in rows),
                           today=prague_today())
 

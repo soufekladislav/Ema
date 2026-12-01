@@ -43,13 +43,27 @@
     input.disabled = value;
   }
   function notice(message) { status.textContent = message || ""; }
+  function safeTextWithBold(target, value) {
+    // No innerHTML: messages may contain external/untrusted text.
+    target.style.whiteSpace = "pre-wrap";
+    const parts = String(value || "").split(/(\*\*[^*\n]{1,140}\*\*)/g);
+    for (const part of parts) {
+      if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+        const strong = document.createElement("strong");
+        strong.textContent = part.slice(2, -2);
+        target.append(strong);
+      } else {
+        target.append(document.createTextNode(part));
+      }
+    }
+  }
   function bubble(role, text, date) {
     const article = document.createElement("article");
     article.className = "ema-global-chat-bubble " + (role === "user" ? "user" : "assistant");
     const header = document.createElement("small");
     header.textContent = (role === "user" ? "Ty" : "Ema") + (date ? " · " + new Date(date).toLocaleString("cs-CZ") : "");
     const content = document.createElement("div");
-    content.textContent = text || "";
+    safeTextWithBold(content, text);
     article.append(header, content);
     list.append(article);
     list.scrollTop = list.scrollHeight;

@@ -10,7 +10,8 @@ class AssistantError(Exception):
 
 
 def run_assistant(*, key, base_url, user_id, project_id, question, projects, selected_project=None,
-                  tasks=(), recent_turns=(), page_context="unknown"):
+                  tasks=(), recent_turns=(), page_context="unknown",
+                  task_count=0, task_list_truncated=False, task_project_names=None):
     """One billable Engine request. Never retry automatically after timeout."""
     if not key:
         raise AssistantError("Fresh AI Engine není připojený.")
@@ -30,13 +31,24 @@ def run_assistant(*, key, base_url, user_id, project_id, question, projects, sel
     # Server-side verified, intentionally bounded project data, not mailbox bodies or secrets.
     context_projects = [
         {"id": p.id, "name": p.name[:190], "status": p.status[:40],
-         "description": (p.description or "")[:450]}
-        for p in projects[:30]
+         "description": (p.description or "")[:220]}
+        for p in projects[:20]
     ]
-    context_tasks = [
-        {"title": t.title[:200], "done": bool(t.done)}
-        for t in list(tasks)[:30]
-    ]
+    names = task_project_names or {}
+    context_tasks = []
+    for t in list(tasks)[:35]:
+        due = getattr(t, "due_at", None)
+        pid = getattr(t, "project_id", None)
+        context_tasks.append({
+            "id": getattr(t, "id", None),
+            "title": t.title[:180],
+            "description": (getattr(t, "description", None) or "")[:180],
+            "project_id": pid,
+            "project_name": names.get(pid, ""),
+            "organization_id": getattr(t, "organization_id", None),
+            "due_date": due.strftime("%Y-%m-%d") if due else None,
+            "done": bool(t.done),
+        })
     recent = [
         {"role": t.role, "text": t.body[:800]}
         for t in list(recent_turns)[-8:] if t.role in ("user", "assistant")
@@ -61,6 +73,13 @@ def run_assistant(*, key, base_url, user_id, project_id, question, projects, sel
             "obsah celé stránky ani jeho záměr. Kontext používej jen k relevantní "
             "nápovědě; pokud je požadavek nejasný, zeptej se. "
             "Kontext obrazovky nikdy nedává oprávnění k dalším datům. "
+            "Úkoly jsou uvedené v context.selected_project_tasks. Jde o "
+            "aktuálně ověřené otevřené úkoly z databáze; když projekt není "
+            "vybrán, zahrnují všechny uživateli přístupné firmy a projekty "
+            "v povoleném pracovním filtru. Pokud context.open_tasks_count > 0, "
+            "nikdy netvrď, že neexistují rozpracované úkoly. Uveď konkrétní "
+            "názvy, termíny a případně projekt. Pokud je seznam zkrácený, "
+            "výslovně to přiznej. Samotné plánování projektu není stav úkolu. "
             "Pokud nejsou data pro odpověď k dispozici, přiznej to.\n\n"
             f"Aktuální obrazovka: {page_label}\n"
             f"Dotaz uživatele:\n{question[:4000]}"
@@ -71,6 +90,8 @@ def run_assistant(*, key, base_url, user_id, project_id, question, projects, sel
             "selected_project_id": str(project_id) if project_id else None,
             "projects": context_projects,
             "selected_project_tasks": context_tasks,
+            "open_tasks_count": max(int(task_count), len(context_tasks)),
+            "open_tasks_truncated": bool(task_list_truncated or task_count > len(context_tasks)),
             "recent_messages": recent,
         },
     }
