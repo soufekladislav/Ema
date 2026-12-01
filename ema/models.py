@@ -1,7 +1,7 @@
 """EMA V0.1. Explicitly scoped persistence; SQLite for local tests, MariaDB in production."""
 from datetime import datetime, timezone
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary,
+    Boolean, DateTime, ForeignKey, Index, Integer, BigInteger, LargeBinary,
     Numeric, String, Text, UniqueConstraint, create_engine,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
@@ -340,8 +340,8 @@ class MailHarvestCursor(Base):
     organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     mailbox_id: Mapped[int] = mapped_column(ForeignKey("mailboxes.id", ondelete="CASCADE"), nullable=False)
     folder_name: Mapped[str] = mapped_column(String(190), nullable=False)
-    uidvalidity: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    last_uid: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    uidvalidity: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    last_uid: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     complete: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     scanned: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     new_contacts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
