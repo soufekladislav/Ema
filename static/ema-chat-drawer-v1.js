@@ -46,7 +46,7 @@
   function safeTextWithBold(target, value) {
     // No innerHTML: messages may contain external/untrusted text.
     target.style.whiteSpace = "pre-wrap";
-    const parts = String(value || "").split(/(\\*\\*[^\\*\\n]{1,140}\\*\\*)/g);
+    const parts = String(value || "").split(/(\*\*[^*\n]{1,140}\*\*)/g);
     for (const part of parts) {
       if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
         const strong = document.createElement("strong");
