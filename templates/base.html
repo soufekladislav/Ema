@@ -123,6 +123,20 @@
       <span aria-hidden="true">☰</span><small>Více</small>
     </button>
   </nav>
+  {% if fresh_chat_pilot() %}
+  <button type="button" class="ema-chat-fab" data-fresh-chat-open aria-controls="ema-fresh-chat" aria-expanded="false" aria-label="Otevřít chat s Emou">
+    <img src="{{ url_for('static', filename='icons/ema-avatar.png') }}" width="40" height="40" alt=""><span>Chat s Emou</span>
+  </button>
+  <div class="ema-chat-backdrop" data-fresh-chat-backdrop hidden></div>
+  <aside id="ema-fresh-chat" class="ema-global-chat" data-fresh-chat-host data-csrf="{{ csrf_token() }}" data-project="{{ selected_project.id if selected_project else '' }}" data-page="{{ request.endpoint or 'unknown' }}" aria-hidden="true">
+    <header class="ema-global-chat-head"><div><strong>Ema · asistentka</strong><small>Fresh Chat</small></div><button type="button" data-fresh-chat-close aria-label="Zavřít chat">×</button></header>
+    <div class="ema-fresh-chat-container" data-fresh-chat-container></div>
+    <a class="ema-global-chat-main-link" href="{{ url_for('fresh_integration.legacy_history') }}">Stáhnout původní historii Emy</a>
+  </aside>
+  <link rel="stylesheet" href="{{ url_for('static', filename='ema-fresh-chat.css') }}">
+  <script src="https://chat.freshcrackers.cz/static/fresh-chat-connector.js" defer></script>
+  <script src="{{ url_for('static', filename='ema-fresh-chat.js') }}" defer></script>
+  {% else %}
   <button type="button" class="ema-chat-fab" data-ema-chat-open
           aria-controls="ema-global-chat" aria-expanded="false"
           aria-label="Otevřít chat s Emou">
@@ -158,6 +172,7 @@
     </form>
     <a class="ema-global-chat-main-link" href="{{ url_for('home') }}">Zpět na pracovní nástěnku</a>
   </aside>
+  {% endif %}
   <dialog id="ema-install-dialog" class="ema-install-dialog" aria-labelledby="ema-install-heading">
     <div class="ema-install-dialog-head">
       <h2 id="ema-install-heading">EMA do mobilu</h2>

@@ -40,6 +40,7 @@ from .models import (
     Task, User, make_session, now,
 )
 from .security import Forbidden, mailbox_access, organization_access, project_access
+from . import fresh_integration
 
 STAGES = ("lead", "qualified", "proposal", "negotiation", "won", "lost")
 PROJ_STATES = ("planning", "active", "paused", "completed")
@@ -286,6 +287,11 @@ def create_app(test_config=None):
         "SESSION_COOKIE_SAMESITE": "Lax",
         "PERMANENT_SESSION_LIFETIME": timedelta(hours=12),
         "MAX_CONTENT_LENGTH": MAX_CSV_BYTES + 512 * 1024,
+        "EMA_FRESH_CHAT_ENABLED": os.getenv("EMA_FRESH_CHAT_ENABLED", "0") == "1",
+        "EMA_FRESH_CHAT_USER_IDS": os.getenv("EMA_FRESH_CHAT_USER_IDS", ""),
+        "EMA_FRESH_CHAT_HOST_ORIGIN": os.getenv("EMA_FRESH_CHAT_HOST_ORIGIN", ""),
+        "EMA_FRESH_CHAT_SECRET": os.getenv("EMA_FRESH_CHAT_SECRET", ""),
+        "EMA_FRESH_WORK_SECRET": os.getenv("EMA_FRESH_WORK_SECRET", ""),
         "EMA_AI_ENGINE_BASE_URL": os.getenv("EMA_AI_ENGINE_BASE_URL", "https://aiengine.freshcrackers.cz"),
         "EMA_AI_ENGINE_API_KEY": os.getenv("EMA_AI_ENGINE_API_KEY", ""),
         "EMA_AI_ALLOWED_EMAILS": os.getenv("EMA_AI_ALLOWED_EMAILS", ""),
@@ -298,6 +304,7 @@ def create_app(test_config=None):
         raise RuntimeError("Nastavte SECRET_KEY a DATABASE_URL; žádné default produkční heslo není povoleno")
     engine, SessionLocal = make_session(app.config["DATABASE_URL"])
     app.extensions["ema_engine"] = engine
+    app.register_blueprint(fresh_integration.bp)
 
     @app.before_request
     def before():
@@ -308,7 +315,7 @@ def create_app(test_config=None):
             session.clear()
             g.user = None
         session.setdefault("csrf", secrets.token_urlsafe(24))
-        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.endpoint not in fresh_integration.SERVICE_ENDPOINTS:
             token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
             if not token or not secrets.compare_digest(str(token), str(session["csrf"])):
                 abort(400, description="Neplatný CSRF token")
@@ -322,7 +329,8 @@ def create_app(test_config=None):
 
     @app.context_processor
     def csrf_context():
-        return dict(csrf_token=lambda: session.get("csrf", ""), new_nonce=lambda: secrets.token_urlsafe(24))
+        return dict(csrf_token=lambda: session.get("csrf", ""), new_nonce=lambda: secrets.token_urlsafe(24),
+                    fresh_chat_pilot=lambda: fresh_integration.enabled(g.user))
 
     @app.after_request
     def headers(resp):
@@ -344,11 +352,12 @@ def create_app(test_config=None):
         mail_inline_css = request.endpoint in ("mail_hub", "mail_detail")
         style_sources = ("'self' https://fonts.googleapis.com" +
                          (" 'unsafe-inline'" if mail_inline_css else ""))
+        chat_origin = " https://chat.freshcrackers.cz" if fresh_integration.enabled(g.user) else ""
         resp.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; "
+            "default-src 'self'; script-src 'self'" + chat_origin + "; "
             "style-src " + style_sources + "; "
             "font-src 'self' https://fonts.gstatic.com; "
-            "img-src " + images + "; frame-src 'self' about:; "
+            "img-src " + images + chat_origin + "; frame-src 'self' about:" + chat_origin + "; "
             "worker-src 'self'; manifest-src 'self'; "
             "object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'"
         )
@@ -422,6 +431,7 @@ def create_app(test_config=None):
     @app.post("/logout")
     @login_required
     def logout():
+        fresh_integration.revoke(g.db, g.user.id, session.get("fresh_chat_group"))
         session.clear()
         return redirect(url_for("login"))
 
@@ -2060,12 +2070,15 @@ def create_app(test_config=None):
             return redirect(url_for("account_hub"))
         g.user.password_hash = generate_password_hash(new)
         audit("account.password.change", str(g.user.id))
+        fresh_integration.revoke(g.db, g.user.id, all_sessions=True)
         g.db.commit()
         session.clear()
         flash("Heslo bylo změněno. Přihlas se novým heslem.", "success")
         return redirect(url_for("login"))
 
     def send_ema_turn(thread, question, nonce, page_context="unknown"):
+        if fresh_integration.enabled(g.user):
+            raise AssistantError("Pro nové zprávy použij centrální Fresh Chat.")
         # Record a unique attempt before a single billable request. Never repeat
         # an uncertain request when the browser double-submits or times out.
         if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", nonce):
