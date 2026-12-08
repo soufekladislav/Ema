@@ -2042,6 +2042,57 @@ def create_app(test_config=None):
                           account_mailboxes=sorted(boxes, key=lambda b: b.address.lower()),
                           editable_mailbox_ids={b.id for b in boxes if b.organization_id in admin_org_ids})
 
+    @app.post("/account/fresh-key/link")
+    @login_required
+    def fresh_key_link():
+        from urllib.parse import urlencode, urlsplit
+        origin=app.config["EMA_FRESH_CHAT_HOST_ORIGIN"]
+        parsed=urlsplit(origin)
+        base=app.config["EMA_AI_ENGINE_BASE_URL"].rstrip("/")
+        if (base!="https://aiengine.freshcrackers.cz" or parsed.scheme!="https" or not parsed.hostname
+            or not parsed.hostname.endswith(".freshcrackers.cz") or origin!="https://"+parsed.netloc
+            or parsed.username or parsed.password):
+            flash("Fresh Key: nejprve nastav správnou adresu Emy a Engine.", "error")
+            return redirect(url_for("account_hub"))
+        try:
+            active_engine_key()
+        except AssistantError as exc:
+            flash(str(exc), "error")
+            return redirect(url_for("account_hub"))
+        state=secrets.token_urlsafe(32)
+        session["ema_fresh_key_link"]={"state":state,"uid":g.user.id,"expires":int(__import__("time").time())+600}
+        return redirect(base+"/fresh-key/sso/authorize?"+urlencode({"app_code":"ema","state":state,"return_url":origin+"/account/fresh-key/callback"}),code=303)
+
+    @app.get("/account/fresh-key/callback")
+    @login_required
+    def fresh_key_callback():
+        pending=session.pop("ema_fresh_key_link",None)
+        state=request.args.get("state","")
+        code=request.args.get("fresh_key_code","")
+        if (not isinstance(pending,dict) or pending.get("uid")!=g.user.id or
+            pending.get("expires",0)<int(__import__("time").time()) or not secrets.compare_digest(state,pending.get("state",""))
+            or not re.fullmatch(r"[A-Za-z0-9_-]{40,128}",code)):
+            abort(403)
+        try:
+            key=active_engine_key()
+            base=app.config["EMA_AI_ENGINE_BASE_URL"]
+            data=fresh_integration.engine_sso(base,key,"exchange",{"app_code":"ema","code":code})
+            external=data.get("external_user_id")
+            if external is not None and str(external)!=str(g.user.id):
+                raise ValueError("Tento Fresh Key účet je již propojen s jiným účtem Emy.")
+            if external is None:
+                binding=data.get("binding_token")
+                if not isinstance(binding,str) or not binding:raise ValueError("Fresh Key neposkytl vazbu.")
+                fresh_integration.engine_sso(base,key,"bind",{"app_code":"ema","binding_token":binding,"external_user_id":str(g.user.id)})
+            audit("fresh_key.link",str(g.user.id))
+            g.db.commit()
+            flash("Účet Emy je propojen s Fresh Key.", "success")
+        except (ValueError,AssistantError) as exc:
+            flash(str(exc),"error")
+        except Exception:
+            flash("Fresh Key nyní není dostupný.","error")
+        return redirect(url_for("account_hub"),code=303)
+
     @app.post("/account/profile")
     @login_required
     def update_my_profile():

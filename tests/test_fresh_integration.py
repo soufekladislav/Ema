@@ -60,3 +60,8 @@ def test_pair_cli(client):
         assert req.full_url=="https://chat.freshcrackers.cz/v1/embed/pair"
         assert req.get_header("Authorization")=="Bearer "+"x"*48
         assert "x"*48 not in result.output
+
+
+def test_fresh_key_link_rejects_unsolicited_callback(client):
+    assert login(client,"alice@example.cz","a-password-12345").status_code==302
+    assert client.get("/account/fresh-key/callback?state=x&fresh_key_code="+"a"*56).status_code==403

@@ -121,6 +121,22 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def engine_sso(base,key,path,payload):
+    # The existing Ema Engine connector authenticates the application.
+    if base.rstrip("/")!="https://aiengine.freshcrackers.cz" or path not in ("exchange","bind"):
+        raise ValueError("Neplatná adresa Fresh Key.")
+    req=Request(base.rstrip("/")+"/v1/fresh-key/sso/"+path,data=json.dumps(payload).encode(),
+        headers={"Authorization":"Bearer "+key,"X-Fresh-App":"ema","Content-Type":"application/json"},method="POST")
+    try:
+        with build_opener(NoRedirect()).open(req,timeout=12) as res:
+            data=json.loads(res.read(16000))
+        if not isinstance(data,dict) or data.get("ok") is not True:
+            raise ValueError("Fresh Key operaci nepotvrdil.")
+        return data
+    except HTTPError as exc:
+        raise ValueError("Fresh Key odmítl propojení (HTTP "+str(exc.code)+").") from None
+
+
 def pair_with_chat(code):
     origin=current_app.config["EMA_FRESH_CHAT_HOST_ORIGIN"]
     key=current_app.config["EMA_FRESH_CHAT_SECRET"]
