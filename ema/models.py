@@ -403,6 +403,28 @@ class OpsJobRun(Base):
     __table_args__ = (Index("ix_ops_jobs_name_time", "name", "started_at"),)
 
 
+class FreshChatSession(Base):
+    """Short-lived server-side host authorization, never stores browser cookies."""
+    __tablename__ = "fresh_chat_sessions"
+    ref_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    group_hash: Mapped[str] = mapped_column(String(64), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    organization_id: Mapped[int | None] = mapped_column(Integer)
+    project_id: Mapped[int | None] = mapped_column(Integer)
+    module: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class FreshWorkReceipt(Base):
+    """Atomic idempotence record for an authorized Ema-owned operation."""
+    __tablename__ = "fresh_work_receipts"
+    request_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    task_id: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
 def make_session(database_url):
     engine = create_engine(database_url, pool_pre_ping=True, pool_recycle=1800)
     return engine, sessionmaker(bind=engine, expire_on_commit=False)
