@@ -45,6 +45,9 @@
       </form>
     </details>
   </div>
+  <div class="card panel"><h3>Fresh Key</h3><p class="small muted">Propoj existující účet Emy s AI Engine. Přihlaš se do svého centrálního účtu a potvrď vazbu; nesdílí se hesla ani nevytváří další uživatel.</p>
+    <form method="post" action="{{ url_for('fresh_key_link') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn primary">Propojit účet přes Fresh Key</button></form>
+  </div>
   {% if not eligible_orgs %}
   <div class="ema-onboarding card panel"><span class="eyebrow">PRVNÍ KROK</span><h2>Založ první firmu</h2><p>Tvůj účet je aktivní, ale zatím není přiřazen k žádné firmě. Založením firmy získáš pracovní prostor pro projekty a poštovní schránky.</p></div>
   {% endif %}

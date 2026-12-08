@@ -7,6 +7,8 @@ import json
 import re
 import secrets
 import uuid
+import click
+from urllib.error import HTTPError
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -119,6 +121,51 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def engine_sso(base,key,path,payload):
+    # The existing Ema Engine connector authenticates the application.
+    if base.rstrip("/")!="https://aiengine.freshcrackers.cz" or path not in ("exchange","bind"):
+        raise ValueError("Neplatná adresa Fresh Key.")
+    req=Request(base.rstrip("/")+"/v1/fresh-key/sso/"+path,data=json.dumps(payload).encode(),
+        headers={"Authorization":"Bearer "+key,"X-Fresh-App":"ema","Content-Type":"application/json"},method="POST")
+    try:
+        with build_opener(NoRedirect()).open(req,timeout=12) as res:
+            data=json.loads(res.read(16000))
+        if not isinstance(data,dict) or data.get("ok") is not True:
+            raise ValueError("Fresh Key operaci nepotvrdil.")
+        return data
+    except HTTPError as exc:
+        raise ValueError("Fresh Key odmítl propojení (HTTP "+str(exc.code)+").") from None
+
+
+def pair_with_chat(code):
+    origin=current_app.config["EMA_FRESH_CHAT_HOST_ORIGIN"]
+    key=current_app.config["EMA_FRESH_CHAT_SECRET"]
+    parsed=urlsplit(origin)
+    if (parsed.scheme!="https" or not parsed.hostname or not parsed.hostname.endswith(".freshcrackers.cz")
+        or parsed.port not in (None,443) or origin!="https://"+parsed.netloc or parsed.username or parsed.password):
+        raise ValueError("Nastav přesný HTTPS origin Emy.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{40,128}",key) or not re.fullmatch(r"[A-Za-z0-9_-]{40,128}",code):
+        raise ValueError("Párovací kód nebo EMA_FRESH_CHAT_SECRET není platný.")
+    req=Request(CHAT_ORIGIN+"/v1/embed/pair",data=json.dumps(dict(app_code="ema",origin=origin,pair_code=code)).encode(),
+        headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},method="POST")
+    try:
+        with build_opener(NoRedirect()).open(req,timeout=12) as res:
+            data=json.loads(res.read(16000))
+        if data.get("ok") is not True:raise ValueError("Fresh Chat párování nepotvrdil.")
+    except HTTPError as exc:
+        raise ValueError("Fresh Chat odmítl párování (HTTP "+str(exc.code)+"). Ověř origin, kód a verzi.") from None
+
+
+@bp.cli.command("pair")
+@click.option("--code",prompt="Jednorázový párovací kód",hide_input=True)
+def pair_command(code):
+    try:
+        pair_with_chat(code)
+    except Exception as exc:
+        raise click.ClickException(str(exc) if isinstance(exc,ValueError) else "Fresh Chat není dostupný.") from None
+    click.echo("Ema spárována. Propoj ověřený účet v Superadminu Fresh Chatu.")
+
+
 def request_grant(payload):
     key=current_app.config["EMA_FRESH_CHAT_SECRET"]
     req=Request(CHAT_ORIGIN+"/v1/embed/sessions", data=json.dumps(payload).encode(),
@@ -167,8 +214,13 @@ def bootstrap():
         if not isinstance(result.get("grant"),str):
             raise ValueError()
         return jsonify(grant=result["grant"])
+    except HTTPError as exc:
+        revoke(g.db,g.user.id,group)
+        current_app.logger.warning("Fresh Chat bootstrap rejected: HTTP %s",exc.code)
+        return jsonify(error="Fresh Chat odmítl připojení (HTTP "+str(exc.code)+"). Ověř párování a vazbu účtu."),503
     except Exception:
         revoke(g.db,g.user.id,group)
+        current_app.logger.warning("Fresh Chat bootstrap unavailable")
         return jsonify(error="Fresh Chat není dostupný nebo účet není propojen."),503
 
 
