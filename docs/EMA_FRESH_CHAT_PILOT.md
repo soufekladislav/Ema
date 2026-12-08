@@ -13,3 +13,6 @@ request IDs prevent duplicate writes. No direct SQL access from other workers.
 The Engine-side registry, verified mapping, natural-language tool orchestration
 and actual user confirmation are still prerequisites: do not configure the
 work secret for production before these are implemented and accepted.
+
+## Párování (Fresh Chat 0.6.11)
+V Superadminu Fresh Chatu otevři Připojené aplikace, vytvoř kód ema, název Ema, skutečný origin Emy. V Ema .env ponech vlastní náhodný EMA_FRESH_CHAT_SECRET (40–128 URL-safe znaků), EMA_FRESH_CHAT_HOST_ORIGIN, EMA_FRESH_CHAT_ENABLED=1 a pilotní EMA_FRESH_CHAT_USER_IDS. Po záloze a upgrade-db spusť v aktivním venv Emy `python -m flask --app 'ema.web:create_app' fresh_integration pair` a vlož jednorázový kód do skrytého promptu. Klíč se nevypisuje. V Superadminu Chatu pak propoj lokální Ema ID s ověřeným Chat ID. Žádné ruční SQL ani úprava FRESH_CHAT_HOSTS_JSON pro nové párování. Ověř 200 na /embed?app=ema a restartuj Emu. Při aktivním pilotu se starý JS nenačítá; historie je archivována. Pracovní API a staré poštovní funkce beze změny. Tato změna ještě nezajišťuje Fresh Key automatické mapování ani dialogové zápisy.

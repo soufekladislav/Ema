@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='ema-account-login-v1.css', v='20261201') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ema-dashboard-v1.css', v='quick-actions-20261201') }}">
   <script src="{{ url_for('static', filename='ema-account-login-v1.js', v='20261201') }}" defer></script>
-  <script src="{{ url_for('static', filename='ema-chat-drawer-v1.js', v='task-context-20261201') }}" defer></script>
+  {% if not fresh_chat_pilot() %}<script src="{{ url_for('static', filename='ema-chat-drawer-v1.js', v='task-context-20261201') }}" defer></script>{% endif %}
   <script src="{{ url_for('static', filename='ema-task-deeplink-v1.js', v='20261201') }}" defer></script>
   <script src="{{ url_for('static', filename='mail-layout-v13.js') }}" defer></script>
   <script src="{{ url_for('static', filename='mail-pager-v11.js') }}" defer></script>
@@ -134,7 +134,7 @@
     <a class="ema-global-chat-main-link" href="{{ url_for('fresh_integration.legacy_history') }}">Stáhnout původní historii Emy</a>
   </aside>
   <link rel="stylesheet" href="{{ url_for('static', filename='ema-fresh-chat.css') }}">
-  <script src="https://chat.freshcrackers.cz/static/fresh-chat-connector.js" defer></script>
+  <script src="https://chat.freshcrackers.cz/static/fresh-chat-connector.js?v=0.6.11" defer></script>
   <script src="{{ url_for('static', filename='ema-fresh-chat.js') }}" defer></script>
   {% else %}
   <button type="button" class="ema-chat-fab" data-ema-chat-open
