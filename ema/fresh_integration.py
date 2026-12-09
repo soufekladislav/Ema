@@ -19,6 +19,8 @@ from .models import (User, Organization, Membership, Project, ProjectGrant, Task
                      FreshChatSession, FreshWorkReceipt, AssistantThread, AssistantTurn,
                      Audit, now)
 from .security import Forbidden, organization_access, project_access
+from .ai_connection import AssistantError, application_engine_key
+from sqlalchemy.orm import Session
 
 bp = Blueprint("fresh_integration", __name__)
 CHAT_ORIGIN = "https://chat.freshcrackers.cz"
@@ -33,9 +35,9 @@ def digest(raw):
 
 def enabled(user):
     cfg = current_app.config
-    ids = {x.strip() for x in cfg.get("EMA_FRESH_CHAT_USER_IDS", "").split(",")}
+    ids = {x.strip() for x in cfg.get("EMA_FRESH_CHAT_USER_IDS", "").split(",") if x.strip()}
     return bool(user and user.active and cfg.get("EMA_FRESH_CHAT_ENABLED")
-                and str(user.id) in ids and len(cfg.get("EMA_FRESH_CHAT_SECRET", "")) >= 32)
+                and (not ids or str(user.id) in ids) and len(cfg.get("EMA_FRESH_CHAT_SECRET", "")) >= 32)
 
 
 def check_service(config_name):
@@ -137,7 +139,7 @@ def engine_sso(base,key,path,payload):
         raise ValueError("Fresh Key odmítl propojení (HTTP "+str(exc.code)+").") from None
 
 
-def pair_with_chat(code):
+def pair_with_chat(code,db):
     origin=current_app.config["EMA_FRESH_CHAT_HOST_ORIGIN"]
     key=current_app.config["EMA_FRESH_CHAT_SECRET"]
     parsed=urlsplit(origin)
@@ -146,8 +148,9 @@ def pair_with_chat(code):
         raise ValueError("Nastav přesný HTTPS origin Emy.")
     if not re.fullmatch(r"[A-Za-z0-9_-]{40,128}",key) or not re.fullmatch(r"[A-Za-z0-9_-]{40,128}",code):
         raise ValueError("Párovací kód nebo EMA_FRESH_CHAT_SECRET není platný.")
+    engine_key=application_engine_key(db,current_app.config["MAIL_ENCRYPTION_KEY"])
     req=Request(CHAT_ORIGIN+"/v1/embed/pair",data=json.dumps(dict(app_code="ema",origin=origin,pair_code=code)).encode(),
-        headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},method="POST")
+        headers={"Authorization":"Bearer "+key,"X-Fresh-Engine-Key":engine_key,"Content-Type":"application/json"},method="POST")
     try:
         with build_opener(NoRedirect()).open(req,timeout=12) as res:
             data=json.loads(res.read(16000))
@@ -160,10 +163,11 @@ def pair_with_chat(code):
 @click.option("--code",prompt="Jednorázový párovací kód",hide_input=True)
 def pair_command(code):
     try:
-        pair_with_chat(code)
+        with Session(current_app.extensions["ema_engine"]) as db:
+            pair_with_chat(code,db)
     except Exception as exc:
-        raise click.ClickException(str(exc) if isinstance(exc,ValueError) else "Fresh Chat není dostupný.") from None
-    click.echo("Ema spárována. Propoj ověřený účet v Superadminu Fresh Chatu.")
+        raise click.ClickException(str(exc) if isinstance(exc,(ValueError,AssistantError)) else "Fresh Chat není dostupný.") from None
+    click.echo("Ema spárována. Uživatelé se připojují automaticky.")
 
 
 def request_grant(payload):
@@ -217,11 +221,11 @@ def bootstrap():
     except HTTPError as exc:
         revoke(g.db,g.user.id,group)
         current_app.logger.warning("Fresh Chat bootstrap rejected: HTTP %s",exc.code)
-        return jsonify(error="Fresh Chat odmítl připojení (HTTP "+str(exc.code)+"). Ověř párování a vazbu účtu."),503
+        return jsonify(error="Fresh Chat odmítl připojení (HTTP "+str(exc.code)+"). Ověř párování a provozní API konektor."),503
     except Exception:
         revoke(g.db,g.user.id,group)
         current_app.logger.warning("Fresh Chat bootstrap unavailable")
-        return jsonify(error="Fresh Chat není dostupný nebo účet není propojen."),503
+        return jsonify(error="Fresh Chat nebo provozní konektor není dostupný."),503
 
 
 @bp.post("/v1/chat/context")
@@ -245,10 +249,11 @@ def context():
         data,revision=snapshot(g.db,row.user_id,row.organization_id,row.project_id)
         org=g.db.get(Organization,row.organization_id) if row.organization_id else None
         project=g.db.get(Project,row.project_id) if row.project_id else None
-        return jsonify(allowed=True,authorization_revision=revision,organization_label=org.name if org else "",
+        engine_key=application_engine_key(g.db,current_app.config["MAIL_ENCRYPTION_KEY"])
+        return jsonify(allowed=True,authorization_revision=revision,billing_key_hash=digest(engine_key),organization_label=org.name if org else "",
             project_label=project.name if project else "",module_label=row.module,
             scope_snapshot=data,snapshot_scope_wide=True)
-    except (Forbidden,ValueError,TypeError):
+    except (Forbidden,ValueError,TypeError,AssistantError):
         return jsonify(allowed=False),403
 
 

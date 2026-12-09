@@ -359,7 +359,7 @@
         <p>Stav: <strong>{{ 'Připojeno' if ai_settings and ai_settings.verified else 'Zatím neověřeno' }}</strong></p>
         <p>Poslední ověření: <strong>{{ ai_settings.checked_at.strftime('%d.%m.%Y %H:%M') if ai_settings and ai_settings.checked_at else 'Neproběhlo' }}</strong></p>
         <p>Výsledek: <strong>{{ ai_settings.check_status if ai_settings else 'Klíč není uložen' }}</strong></p>
-        <p class="small muted">Test provede jeden autorizovaný požadavek <code>POST /v1/engine/run</code>. Může spotřebovat kredity. Při timeoutu se automaticky neopakuje. Samotné <code>GET /v1/health</code> nepotvrzuje platnost klíče.</p>
+        <p class="small muted">Test ověří autorizované API <code>GET /v1/media/capabilities</code> bez generování AI odpovědi. Samotné <code>GET /v1/health</code> platnost klíče nepotvrzuje.</p>
         <form method="post" action="{{ url_for('intelligence_verify') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn" type="submit" {{ 'disabled' if not ai_settings else '' }}>Ověřit spojení a kredity</button>
@@ -368,6 +368,16 @@
            target="_blank" rel="noopener noreferrer" class="small">Dokumentace Developer API</a>
       </div>
     </div>
+  </section>
+  <section class="card panel ema-ops-panel" id="ops-chat">
+    <h2>Fresh Chat · připojení aplikace</h2>
+    <p>Vytvoř jednorázový párovací kód v <a href="https://chat.freshcrackers.cz/admin/apps" target="_blank" rel="noopener noreferrer">Superadminu Fresh Chatu → Připojené aplikace</a> (kód ema, origin Emy). Použije se stávající ověřený provozní API konektor Emy. Žádné párování jednotlivých uživatelů.</p>
+    <form method="post" action="{{ url_for('intelligence_chat_pair') }}" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Párovací kód <input name="pair_code" type="password" minlength="40" maxlength="128" required autocomplete="off"></label>
+      <button class="btn primary" type="submit" {{ 'disabled' if not ai_settings or not ai_settings.verified else '' }}>Spárovat Fresh Chat</button>
+    </form>
+    <p class="small muted">Při změně provozního API klíče aplikaci znovu spáruj. Připojení a přístup k AI lze ověřit v Připojených aplikacích.</p>
   </section>
   <div class="ema-ops-summary" aria-label="Zdraví aplikace">
     <article class="card metric">

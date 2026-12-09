@@ -24,11 +24,11 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='mail-layout-v13.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='mail-final-v13.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ops-console-v1.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='ema-chat-drawer-v1.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='ema-fresh-chat.css', v='20261209') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ema-account-login-v1.css', v='20261201') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ema-dashboard-v1.css', v='quick-actions-20261201') }}">
   <script src="{{ url_for('static', filename='ema-account-login-v1.js', v='20261201') }}" defer></script>
-  {% if not fresh_chat_pilot() %}<script src="{{ url_for('static', filename='ema-chat-drawer-v1.js', v='task-context-20261201') }}" defer></script>{% endif %}
+
   <script src="{{ url_for('static', filename='ema-task-deeplink-v1.js', v='20261201') }}" defer></script>
   <script src="{{ url_for('static', filename='mail-layout-v13.js') }}" defer></script>
   <script src="{{ url_for('static', filename='mail-pager-v11.js') }}" defer></script>
@@ -58,7 +58,7 @@
     </a>
     <span class="label">PRACOVNÍ PROSTŘEDÍ</span>
     <nav class="main-nav ema-fixed-nav" aria-label="Pracovní menu">
-      <a class="{{ 'active' if request.endpoint in ['home','ask_assistant'] else '' }}" href="{{ url_for('home') }}">◉ &nbsp; Nástěnka</a>
+      <a class="{{ 'active' if request.endpoint in ['home'] else '' }}" href="{{ url_for('home') }}">◉ &nbsp; Nástěnka</a>
       <a class="{{ 'active' if request.endpoint in ['mail_hub','mail_detail','mail'] else '' }}" href="{{ url_for('mail_hub') }}">✉ &nbsp; E-maily</a>
       <a class="{{ 'active' if request.endpoint in ['project_hub','project_detail','project_chat'] else '' }}" href="{{ url_for('project_hub') }}">▥ &nbsp; Projekty</a>
       <a class="{{ 'active' if request.endpoint in ['database_hub','clients'] else '' }}" href="{{ url_for('database_hub') }}">♧ &nbsp; Databáze / CRM</a>
@@ -107,7 +107,7 @@
   </div>
 </div>
   <nav class="ema-mobile-bottom-nav" aria-label="Rychlá navigace Emy">
-    <a href="{{ url_for('home') }}" class="{{ 'active' if request.endpoint in ['home', 'ask_assistant'] else '' }}" {{ 'aria-current="page"'|safe if request.endpoint in ['home', 'ask_assistant'] else '' }}>
+    <a href="{{ url_for('home') }}" class="{{ 'active' if request.endpoint in ['home'] else '' }}" {{ 'aria-current="page"'|safe if request.endpoint in ['home'] else '' }}>
       <span aria-hidden="true">◉</span><small>Nástěnka</small>
     </a>
     <a href="{{ url_for('mail_hub') }}" class="{{ 'active' if request.endpoint in ['mail_hub','mail_detail','compose_mail','mail_quick_preview'] else '' }}" {{ 'aria-current="page"'|safe if request.endpoint in ['mail_hub','mail_detail','compose_mail','mail_quick_preview'] else '' }}>
@@ -133,45 +133,9 @@
     <div class="ema-fresh-chat-container" data-fresh-chat-container></div>
     <a class="ema-global-chat-main-link" href="{{ url_for('fresh_integration.legacy_history') }}">Stáhnout původní historii Emy</a>
   </aside>
-  <link rel="stylesheet" href="{{ url_for('static', filename='ema-fresh-chat.css') }}">
-  <script src="https://chat.freshcrackers.cz/static/fresh-chat-connector.js?v=0.6.11" defer></script>
+
+  <script src="https://chat.freshcrackers.cz/static/fresh-chat-connector.js?v=0.6.16" defer></script>
   <script src="{{ url_for('static', filename='ema-fresh-chat.js') }}" defer></script>
-  {% else %}
-  <button type="button" class="ema-chat-fab" data-ema-chat-open
-          aria-controls="ema-global-chat" aria-expanded="false"
-          aria-label="Otevřít chat s Emou">
-    <img src="{{ url_for('static', filename='icons/ema-avatar.png') }}" width="40" height="40" alt="">
-    <span>Chat s Emou</span>
-  </button>
-  <div class="ema-chat-backdrop" data-ema-chat-backdrop hidden></div>
-  <aside id="ema-global-chat" class="ema-global-chat" aria-label="Chat s Emou"
-        data-ema-chat-drawer data-csrf="{{ csrf_token() }}"
-        data-project="{{ selected_project.id if selected_project else '' }}"
-        data-page="{{ request.endpoint or 'unknown' }}" aria-hidden="true">
-    <header class="ema-global-chat-head">
-      <img src="{{ url_for('static', filename='icons/ema-avatar.png') }}" alt="" width="43" height="43">
-      <div><strong>Ema · asistentka</strong><small data-ema-page-label>Průvodce aktuální stránkou</small></div>
-      <button type="button" data-ema-chat-close aria-label="Zavřít chat">×</button>
-    </header>
-    <div class="ema-global-chat-controls">
-      <label for="ema-global-chat-thread">Historie rozhovorů</label>
-      <select id="ema-global-chat-thread" data-ema-chat-threads aria-label="Vyber rozhovor">
-        <option value="">Načítám...</option>
-      </select>
-      <button type="button" data-ema-chat-new>+ Nový</button>
-    </div>
-    <div class="ema-global-chat-messages" data-ema-chat-messages aria-live="polite"></div>
-    <form class="ema-global-chat-form" data-ema-chat-form>
-      <label for="ema-global-chat-message" class="sr-only">Zpráva Emě</label>
-      <textarea id="ema-global-chat-message" data-ema-chat-input rows="3" maxlength="4000"
-                placeholder="Napiš Emě, co potřebuješ..." required></textarea>
-      <div class="ema-global-chat-actions">
-        <span data-ema-chat-status role="status"></span>
-        <button type="submit" class="btn primary" data-ema-chat-send>Odeslat</button>
-      </div>
-    </form>
-    <a class="ema-global-chat-main-link" href="{{ url_for('home') }}">Zpět na pracovní nástěnku</a>
-  </aside>
   {% endif %}
   <dialog id="ema-install-dialog" class="ema-install-dialog" aria-labelledby="ema-install-heading">
     <div class="ema-install-dialog-head">

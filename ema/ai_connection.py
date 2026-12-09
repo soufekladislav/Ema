@@ -1,7 +1,22 @@
 """Server-only Fresh AI Engine configuration, no credential ever reaches browser."""
 from cryptography.fernet import InvalidToken
 from .mail_service import encrypt_password, decrypt_password, MailError
-from .assistant_service import AssistantError, run_assistant
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+from .models import AIEngineConnection
+
+
+class AssistantError(Exception):
+    """User-safe Engine connection failure; no credential in error output."""
+
+
+def application_engine_key(db, encryption_key):
+    """A single verified operator connector for every authorized Ema actor."""
+    return reveal_connector_key(db.get(AIEngineConnection,1), encryption_key)
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
 
 
 def seal_connector_key(value, encryption_key):
@@ -24,13 +39,13 @@ def reveal_connector_key(connection, encryption_key):
 
 
 def verify_connector_key(value, base_url):
-    """One EXPLICIT billable authenticated Engine request; never retry."""
-    result = run_assistant(
-        key=value, base_url=base_url,
-        user_id=0, project_id=None,
-        question="Test připojení aplikace EMA. Odpověz pouze jedním slovem OK.",
-        projects=[], tasks=[], recent_turns=(),
-    )
-    if not result.strip():
-        raise AssistantError("Engine nevydal žádnou odpověď.")
-    return True
+    """Verify the actual Engine API without invoking a legacy chat or a model."""
+    if base_url.rstrip("/")!="https://aiengine.freshcrackers.cz":
+        raise AssistantError("Neplatná adresa AI Engine.")
+    req=Request(base_url.rstrip("/")+"/v1/media/capabilities",headers={"Authorization":"Bearer "+value,"Accept":"application/json"})
+    try:
+        with build_opener(NoRedirect()).open(req,timeout=12) as res:
+            if res.status!=200:raise AssistantError("AI Engine nepotvrdil klíč.")
+        return True
+    except (HTTPError,URLError,TimeoutError,ValueError):
+        raise AssistantError("AI Engine odmítl klíč nebo není dostupný.") from None

@@ -1,3 +1,35 @@
+/* Central Fresh Chat drawer and Engine configuration. */
+.ema-chat-fab{position:fixed;right:22px;bottom:21px;z-index:150;border:1px solid #99ba48;
+ background:#101812;color:#fff;display:flex;align-items:center;gap:9px;border-radius:48px;
+ padding:6px 17px 6px 6px;cursor:pointer;font:700 13px Poppins,sans-serif;
+ box-shadow:0 8px 30px #0003}
+.ema-chat-fab img{border-radius:50%;object-fit:cover}
+.ema-chat-backdrop{position:fixed;inset:0;background:#0008;z-index:159}
+.ema-global-chat{position:fixed;right:0;top:0;bottom:0;width:min(460px,100vw);z-index:160;
+ background:#f7f9f4;display:flex;flex-direction:column;transform:translateX(102%);
+ transition:transform .2s ease;box-shadow:-12px 0 35px #0003;
+ font-family:Poppins,sans-serif;color:#152017;visibility:hidden}
+.ema-global-chat.open{transform:translateX(0);visibility:visible}
+.ema-global-chat-head{padding:16px;background:#111914;color:white;display:flex;align-items:center;gap:12px}
+.ema-global-chat-head img{border-radius:50%;object-fit:cover}
+.ema-global-chat-head strong,.ema-global-chat-head small{display:block}
+.ema-global-chat-head small{opacity:.75;font-size:10px}
+.ema-global-chat-head button{margin-left:auto;color:#fff;background:none;border:0;font-size:25px;cursor:pointer}
+.ema-global-chat-main-link{display:block;text-align:center;padding:9px;background:#fff;font-size:11px;color:#385e2e;text-decoration:underline}
+.ema-ai-config-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ema-ai-config-grid form,.ema-intelligence-status{display:grid;gap:11px;align-content:start}
+.ema-ai-config-grid label{display:grid;gap:5px;font-size:12px;font-weight:600}
+.ema-ai-config-grid input{width:100%;padding:10px;border:1px solid #d5dfd0;border-radius:8px;box-sizing:border-box}
+.ema-intelligence-settings{width:100%}
+.ema-intelligence-status{background:#f6faf2;border-radius:10px;padding:14px}
+.ema-intelligence-status p{font-size:12px;margin:0}
+@media(max-width:760px){
+ .ema-chat-fab{right:12px;bottom:12px;padding:6px 10px 6px 6px}
+ .ema-chat-fab span{display:none}
+ .ema-global-chat{width:100vw}
+ .ema-ai-config-grid{grid-template-columns:1fr}
+}
+
 .ema-fresh-chat-container{flex:1;min-height:0;min-width:0;overflow:hidden;background:white}
 .ema-fresh-chat-container iframe{display:block;width:100%;height:100%;border:0}
 #ema-fresh-chat{height:100dvh;max-height:100dvh}
