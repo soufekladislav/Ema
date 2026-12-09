@@ -1,5 +1,8 @@
 # EMA / Fresh HUB
 
+> **Společná architektura Fresh Crackers (9. 12. 2026):** [FRESH-ARCHITECTURE.md](FRESH-ARCHITECTURE.md) – cílový standard a role tohoto projektu; má přednost před historickými návrhy architektury. Starší dokumentace zůstává evidencí dosavadního stavu.
+
+
 AI obchodní a projektová asistentka Fresh Crackers: **chat-first pracovní prostor pro firmy, klienty, e-maily, obchodní příležitosti, nabídky a projekty.**
 
 **Stav produktu (19. 11. 2026):** EMA běží na `hub.freshcrackers.cz`, ale přesná revize nasazená na Exonu **zatím není ověřená**. **Ops V1 je v GitHub main** ([PR #85](https://github.com/soufekladislav/Ema/pull/85), automatické testy prošly), ovšem produkční nasazení vyžaduje zálohu, aditivní migraci a restart Passenger. Uživatel otestoval poštovní rozhraní a potvrdil **úspěšnou instalaci PWA**. **Jednotný release EMA Mail V1.3 je sloučený do `main`** (squash commit `5653800`, [PR #84](https://github.com/soufekladislav/Ema/pull/84)); poslední společná vývojová větev prošla **109 automatickými testy**. V1.3 obsahuje šest finálních úprav pošty. Vyžaduje jednorázovou aditivní migraci `upgrade-db` pro výsledky IMAP/SMTP. PWA instalace neznamená automatické potvrzení všech mailových operací, Gmail OAuth, bezpečného vysypání Koše ani kompletní mobilní přejímky. **[Podrobný aktuální stav a plán](docs/EMA_STATUS_2026-11-18.md)**.
