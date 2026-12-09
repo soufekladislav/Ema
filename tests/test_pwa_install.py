@@ -136,3 +136,15 @@ def test_updated_pwa_manifest_reuses_install_id_and_busts_icon_cache(web_client)
     worker = web_client.get("/service-worker.js").get_data(as_text=True)
     assert "ema-shell-20261119-original-ema" in worker
     assert "ema-avatar.png" in worker and "ema-source.jpg" in worker
+
+
+def test_central_chat_resize_handle_is_keyboard_accessible(web_client):
+    client = web_client
+    login(client, "owner")
+    client.application.config.update(EMA_FRESH_CHAT_ENABLED=True, EMA_FRESH_CHAT_SECRET="x"*48, EMA_FRESH_CHAT_USER_IDS="")
+    html = client.get("/").get_data(as_text=True)
+    assert 'data-fresh-chat-resize role="separator"' in html
+    assert 'aria-orientation="vertical"' in html
+    assert 'aria-valuenow="520" tabindex="0"' in html
+    assert 'ema-fresh-chat.js?v=20261209-resize1' in html
+    assert 'ema-fresh-chat.css?v=20261209-resize1' in html
