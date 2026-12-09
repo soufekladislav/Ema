@@ -5,7 +5,7 @@
  box-shadow:0 8px 30px #0003}
 .ema-chat-fab img{border-radius:50%;object-fit:cover}
 .ema-chat-backdrop{position:fixed;inset:0;background:#0008;z-index:159}
-.ema-global-chat{position:fixed;right:0;top:0;bottom:0;width:min(460px,100vw);z-index:160;
+.ema-global-chat{position:fixed;right:0;top:0;bottom:0;width:min(var(--ema-chat-width,520px),calc(100vw - 80px));box-sizing:border-box;z-index:160;
  background:#f7f9f4;display:flex;flex-direction:column;transform:translateX(102%);
  transition:transform .2s ease;box-shadow:-12px 0 35px #0003;
  font-family:Poppins,sans-serif;color:#152017;visibility:hidden}
@@ -35,3 +35,11 @@
 #ema-fresh-chat{height:100dvh;max-height:100dvh}
 #ema-fresh-chat .ema-global-chat-head{flex:0 0 auto;padding-top:max(12px,env(safe-area-inset-top))}
 #ema-fresh-chat .ema-global-chat-main-link{flex:0 0 auto;padding-bottom:max(9px,env(safe-area-inset-bottom))}
+
+/* Resize only the host shell; the iframe stays mounted during a drag. */
+.ema-chat-resize{position:absolute;inset:0 auto 0 0;width:10px;z-index:2;cursor:ew-resize;touch-action:none;outline-offset:-3px}
+.ema-chat-resize::after{content:"";position:absolute;left:2px;top:50%;width:4px;height:40px;transform:translateY(-50%);border-radius:4px;background:#a5b59c}
+.ema-chat-resize:hover,.ema-chat-resize:focus-visible,#ema-fresh-chat.resizing .ema-chat-resize{background:#9ec41555}
+#ema-fresh-chat.resizing{transition:none;user-select:none;cursor:ew-resize}
+#ema-fresh-chat.resizing iframe{pointer-events:none}
+@media(max-width:760px){.ema-chat-resize{display:none}.ema-global-chat{width:100vw}}
