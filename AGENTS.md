@@ -14,7 +14,7 @@ Výstup tohoto předběžného auditu musí být krátký a doložený konkrétn
 - Server IMAP je zdrojem složek, zpráv a příznaků. Složky vytvořené přes IMAP musí být vidět i v Roundcube. Změna uživatelského pořadí zobrazení **není** serverový přesun složky. IMAP RENAME, DELETE a hromadné akce nepřidávej bez samostatného schválení, bezpečnostních testů a jasného potvrzení uživatelem.
 - HTML e-mail: maximální zachování jeho vlastních layoutových tabulek, barev a typografie; nikdy nespouštět skripty, formuláře, vzdálené styly, automatické externí obrázky ani trackery. E-mail vykresluj izolovaně v sandboxovaném iframe; externí obrázky teprve po výslovném kliknutí. Netvrď pixelovou shodu bez srovnání konkrétní zprávy v Roundcube.
 - Dodrž oddělení firem, mailbox ACL a CSRF; mail/AI nesmějí bez schválení odesílat či mazat data.
-- Na mobilu/PWA používej **existující** spodní lištu Chat / E-maily / Projekty / Úkoly / Více; nesmí překrývat čtení ani chat. Doplňky pouze tam, kde zjednodušují průchod úkolem.
+- Na mobilu/PWA používej **existující** spodní lištu Nástěnka / E-maily / Projekty / Úkoly / Více a samostatné plovoucí tlačítko chatu Emy; nesmí překrývat čtení ani chat. Doplňky pouze tam, kde zjednodušují průchod úkolem.
 
 ## Průchod úkolem a definice hotovo
 Analýza (3 brány) → malá změna existujícího řešení → unit/integration/bezpečnostní testy → CI → praktický scénář na mobilu, tabletu, desktopu → uživatelské potvrzení v nasazené verzi.

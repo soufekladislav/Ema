@@ -3,8 +3,8 @@
 > **Projekt:** EMA — AI obchodní a projektová asistentka Fresh Crackers  
 > **Typ dokumentu:** Master specification / Product Requirements Document (PRD) / Project Map  
 > **Verze dokumentu:** 1.6 (doplněno: 1. 12. 2026 nástěnka jako úvod, globální kontextová Ema, účet a bezpečné obchodní rozesílání)  
-> **Datum aktualizace:** 20. 11. 2026  
-> **Stav projektu:** Master zadání; Python V0.1 lokálně spuštěna, další funkcionality ve vývoji. Zde popsané plánované funkce nejsou automaticky implementované.  
+> **Datum aktualizace:** 1. 12. 2026  
+> **Stav projektu:** Master zadání a roadmapa. Aktuální implementace zahrnuje Flask, IMAP/SMTP, CRM, úkoly/projekty, nástěnku a read-only Fresh AI Engine. **Žádný checklist tohoto PRD sám o sobě neprokazuje implementaci nebo nasazení**; [aktuální audit 1. 12.](EMA_AUDIT_2026-12-01.md).  
 > **Cílová technologie:** Python + Flask + MariaDB, provoz typu Passenger/cPanel  
 > **AI:** Fresh AI Engine; **identita a tajné přístupy:** Fresh Key podle možností stávajícího rozhraní  
 > **Vizuální vzor:** Boban / Web Booster  
@@ -37,9 +37,9 @@ Přihlašovací obrazovka použije dvousloupcový layout, logo a původní úvod
 
 **Výchozí stránka je pracovní nástěnka, nikoli velký chat.** Jeden globální chat Emy zůstává pod plovoucím tlačítkem na všech obrazovkách; kontext aktuální obrazovky je pouze autorizovaná nápověda pro AI, nikdy rozšíření datových práv. Historie chatu je zachována. Toto rozhodnutí **nahrazuje pouze volbu výchozí obrazovky** z verze 1.3, nikoli její požadavky na oddělení firem a projektů. Podrobnosti, marketingová fronta a přejímka: [Rozhodnutí 1. 12. 2026](EMA_DECISIONS_2026-12-01.md), [Issue #106](https://github.com/soufekladislav/Ema/issues/106).
 
-### Nadřazené doplnění — chat-first verze 1.3
+### Historické rozhodnutí — chat-first verze 1.3 (nahrazeno verzí 1.6)
 
-**EMA JE ASISTENTKA; chat je výchozí pracovní obrazovka.** Uživatel si vybere projekt v kontextovém přepínači, ale komunikaci vede s jednou Emou. Lze také položit otázku nad přehledem všech projektů, ke kterým má uživatel přístup. Firma zůstává hranicí pro data a fakturaci; samostatný „firemní chat“ je v pilotu jen týmovou poznámkou, nikoliv AI asistentkou.
+**Historický návrh (již neplatí pro úvodní stránku): EMA JE ASISTENTKA; tehdy byl chat výchozí pracovní obrazovka.** Uživatel si vybere projekt v kontextovém přepínači, ale komunikaci vede s jednou Emou. Lze také položit otázku nad přehledem všech projektů, ke kterým má uživatel přístup. Firma zůstává hranicí pro data a fakturaci; samostatný „firemní chat“ je v pilotu jen týmovou poznámkou, nikoliv AI asistentkou.
 
 Přihlašovací stránka **i vnitřní prostředí** se vizuálně přibližují Bobanovi (tmavá výrazná login stránka, hero, velký nadpis, compact login, ilustrace Emy vpravo; uvnitř chat a pravý projektový panel). Původní PHP obrázek a logo se zachovávají. Rozhodnutí upřesňuje verzi 1.2 v otázce výchozí obrazovky. Pilotní AI integrace musí zůstat explicitně opt-in, jen pro testovací uživatele, bez schopnosti sama provádět zápisy. **Podrobná realizace:** [EMA chat-first UX](EMA_CHAT_FIRST_UX.md).
 
@@ -276,11 +276,13 @@ flowchart LR
 
 Priorita: **P0** = nutné pro první použitelnou verzi; **P1** = následné dokončení hlavního produktu; **P2** = rozšíření po ověření potřeb.
 
-### 4.1 Domovská stránka: **Chat s Emou**
+### 4.1 Domovská stránka: **Pracovní nástěnka + kontextová asistentka**
 
 **P0**
 
-- Chat po přihlášení jako hlavní pracovní plocha; **povinný aktivní firemní pracovní prostor** a volitelně konkrétní projekt. Bez kontextu nelze odeslat dotaz nad firemními daty.
+**Rozlišení stavu:** nástěnka a read-only globální chat jsou v `main` (PR #105/#107); níže jsou také cílové funkce (zdrojové karty, návrhy akcí, schvalování), které **dosud nejsou celé implementované**. Detaily a přejímka: [inventář 1. 12.](EMA_AUDIT_2026-12-01.md).
+
+- **Po přihlášení pracovní nástěnka:** otevřené úkoly a jejich termíny, přístupné projekty, rychlé akce a prokliky do pošty/CRM. Jeden plovoucí chat Emy je dostupný na každé obrazovce. Aktivní firma je volitelný filtr; server autorizuje skutečný rozsah dat uživatele i bez vybraného projektu. Kontext stránky je nápověda, nikoliv rozšíření oprávnění.
 - **Firemní chat** patří jedné firmě, vidí jen členové s výslovným firemním oprávněním a pracuje výhradně s daty této firmy v rozsahu práv konkrétního uživatele.
 - **Projektový chat** je oddělený od firemního; může jej mít účastník pozvaný jen do daného projektu a AI čte pouze autorizovaná data projektu.
 - Přepnutí firmy nebo projektu mění na backendu identitu pracovního kontextu, vyhledávání, historii, dostupné schránky, návrhy i AI podklady; starý kontext nesmí zůstat v paměti relace.
@@ -1087,7 +1089,7 @@ SUPERADMIN / EMA
 
 ### Fáze 2 — Funkční chat a AI Copilot
 
-- [ ] Chat-first obrazovka, historie a pravé chytré karty podle Bobana.
+- [ ] Nástěnka jako úvod; jeden globální chat, historie a kontextové karty podle Bobana (chytré karty jsou další iterace).
 - [ ] Fresh AI Engine klient + kreditové limity + chybové stavy.
 - [ ] Klasifikace relevantních zpráv, shrnutí a zdrojová reference.
 - [ ] AI návrh odpovědi a úkolu, lidské úpravy, schválení a bezpečné provedení.
