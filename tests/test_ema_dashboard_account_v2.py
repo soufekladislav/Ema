@@ -13,15 +13,16 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_dashboard_is_home_and_chat_remains_in_global_drawer(web_client):
     client = web_client
     login(client, "owner")
+    client.application.config.update(EMA_FRESH_CHAT_ENABLED=True,EMA_FRESH_CHAT_SECRET="x"*48,EMA_FRESH_CHAT_USER_IDS="")
     result = client.get("/")
     assert result.status_code == 200
     html = result.get_data(as_text=True)
     assert "Pracovní nástěnka" in html
     assert "Nejbližší úkoly" in html
-    assert 'data-ema-chat-drawer' in html
+    assert 'data-fresh-chat-host' in html
     assert 'data-page="home"' in html
     assert "ema-assistant-chat" not in html  # no second full-page chat
-    assert 'data-ema-chat-open' in html
+    assert 'data-fresh-chat-open' in html
     detail = client.get(f"/project/{client.application.ids['project']}").get_data(as_text=True)
     assert 'data-page="project_detail"' in detail
     assert f'data-project="{client.application.ids["project"]}"' in detail
@@ -87,31 +88,6 @@ def test_password_change_needs_current_password_and_logs_out(web_client):
         "password": "long-new-password-789"
     })
     assert accepted.status_code == 302
-
-
-def test_ai_sees_bounded_screen_hint_without_extra_permissions(web_client, monkeypatch):
-    client = web_client
-    login(client, "owner")
-    app = client.application
-    app.config.update(EMA_AI_ENGINE_API_KEY="test-legacy-key",
-                      EMA_AI_ALLOWED_EMAILS="owner@example.cz")
-    seen = []
-    monkeypatch.setattr("ema.web.run_assistant",
-                        lambda **kwargs: (seen.append(kwargs) or "Mohu tě provést touto stránkou."))
-    response = client.post("/assistant/threads", data={"csrf_token": csrf(client)})
-    assert response.status_code == 201
-    tid = response.get_json()["id"]
-    for index, context in enumerate(["mail_hub", "secret_org_admin"]):
-        response = client.post("/assistant/api/message", data={
-            "csrf_token": csrf(client), "thread_id": str(tid),
-            "body": "Co zde mohu udělat?", "page_context": context,
-            "nonce": "context-screen-test-" + str(index).zfill(5) + "-ABCDEF",
-        })
-        assert response.status_code == 200
-    assert seen[0]["page_context"] == "mail_hub"
-    assert seen[1]["page_context"] == "unknown"
-    assert seen[0]["project_id"] is None
-    assert seen[0]["selected_project"] is None
 
 
 def test_password_visibility_is_only_local_dom_behavior(web_client):

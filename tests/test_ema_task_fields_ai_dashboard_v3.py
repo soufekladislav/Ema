@@ -145,59 +145,15 @@ def test_dashboard_has_quick_task_links_pencil_and_one_click_completion(web_clie
     assert "Other company task" not in guest_page
 
 
-def test_unscoped_assistant_receives_real_tasks_from_dashboard(web_client, monkeypatch):
-    client = web_client
-    login(client, "owner")
-    app = client.application
-    app.config.update(EMA_AI_ENGINE_API_KEY="test-key",
-                      EMA_AI_ALLOWED_EMAILS="owner@example.cz")
-    seen = []
-    monkeypatch.setattr("ema.web.run_assistant",
-                        lambda **kwargs: (seen.append(kwargs) or "Úkoly jsou připravené."))
-    thread = client.post("/assistant/threads", data={"csrf_token": csrf(client)})
-    assert thread.status_code == 201
-    result = client.post("/assistant/api/message", data={
-        "csrf_token": csrf(client),
-        "thread_id": str(thread.get_json()["id"]),
-        "body": "Co máme za rozpracované úkoly?",
-        "nonce": "real-tasks-context-20261201",
-        "page_context": "home",
-    })
-    assert result.status_code == 200
-    assert seen[0]["project_id"] is None
-    assert seen[0]["page_context"] == "home"
-    titles = {t.title for t in seen[0]["tasks"]}
-    assert "Assigned project task" in titles
-    assert "Company-only secret task" in titles
-    assert "Other company task" not in titles
-    assert seen[0]["task_count"] >= 2
-    assert seen[0]["task_project_names"][app.ids["project"]] == "Ema app"
-
-
-def test_engine_payload_includes_task_titles_descriptions_and_deadlines(monkeypatch):
-    import ema.assistant_service as service
-    sent = {}
-    class Response:
-        def __enter__(self): return self
-        def __exit__(self, *args): return None
-        def read(self, size): return json.dumps({"status":"completed","output":"Úkoly jsou dostupné."}).encode()
-    def fake_open(req, timeout):
-        sent["payload"] = json.loads(req.data)
-        return Response()
-    monkeypatch.setattr(service, "urlopen", fake_open)
-    task = SimpleNamespace(id=11, title="Nabídka zákazníkovi", description="Připravit cenu",
-                           done=False, project_id=9, organization_id=2,
-                           due_at=datetime(2026, 12, 1))
-    response = service.run_assistant(
-        key="test-key", base_url="https://aiengine.freshcrackers.cz",
-        user_id=1, project_id=None, page_context="home",
-        question="Co máme rozpracované?", projects=[], tasks=[task],
-        task_count=1, task_project_names={9:"Projekt devět"})
-    assert response == "Úkoly jsou dostupné."
-    body = sent["payload"]["context"]
-    assert body["open_tasks_count"] == 1
-    assert body["open_tasks_truncated"] is False
-    assert body["selected_project_tasks"][0]["due_date"] == "2026-12-01"
-    assert body["selected_project_tasks"][0]["description"] == "Připravit cenu"
-    assert body["selected_project_tasks"][0]["project_name"] == "Projekt devět"
-    assert "nikdy netvrď" in sent["payload"]["prompt"]
+def test_central_snapshot_receives_real_tasks_from_dashboard(web_client):
+    from ema.fresh_integration import snapshot
+    app=web_client.application
+    with Session(app.extensions["ema_engine"]) as db:
+        data,revision=snapshot(db,app.ids["owner"],None,None)
+        titles={t["title"] for t in data["open_tasks"]}
+        assert "Assigned project task" in titles
+        assert "Company-only secret task" in titles
+        assert "Other company task" not in titles
+        assert data["open_tasks_count"]>=2
+        guest,_=snapshot(db,app.ids["guest"],None,None)
+        assert "Company-only secret task" not in {t["title"] for t in guest["open_tasks"]}

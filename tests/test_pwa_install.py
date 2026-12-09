@@ -116,6 +116,7 @@ def test_manifest_uses_same_origin_installable_icons_not_external_url(web_client
 def test_chat_uses_original_ema_avatar_not_a_letter(web_client):
     client = web_client
     login(client, "owner")
+    client.application.config.update(EMA_FRESH_CHAT_ENABLED=True,EMA_FRESH_CHAT_SECRET="x"*48,EMA_FRESH_CHAT_USER_IDS="")
     page = client.get("/").get_data(as_text=True)
     assert 'class="ema-chat-fab"' in page
     assert 'class="ema-global-chat-head"' in page

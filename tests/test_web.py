@@ -139,72 +139,6 @@ def test_hero_art_in_sidebar_and_project_chat(client):
     assert b"icons/ema-source.jpg" in chat_html
 
 
-def test_dashboard_is_primary_and_ai_drawer_stays_available(client):
-    assert login(client, "alice@example.cz", "a-password-12345").status_code == 302
-    html = client.get("/").data
-    assert "Pracovní nástěnka".encode() in html
-    assert "Nejbližší úkoly".encode() in html
-    assert b'data-ema-chat-drawer' in html
-    assert b'data-ema-chat-open' in html
-    assert b'data-page="home"' in html
-    assert client.get("/assistant/threads").get_json()["ready"] is False
-
-
-def test_assistant_conversation_uses_selected_project_and_persists_personally(client, monkeypatch):
-    from ema.models import AssistantTurn
-    assert login(client, "alice@example.cz", "a-password-12345").status_code == 302
-    client.application.config.update(EMA_AI_ENGINE_API_KEY="test-engine-key", EMA_AI_ALLOWED_EMAILS="alice@example.cz")
-    project_id = client.application.test_ids["project"]
-    captured = {}
-    def fake_engine(**kwargs):
-        captured.update(kwargs)
-        return "Prověřila jsem stav projektu. Nic jsem nezměnila."
-    monkeypatch.setattr("ema.web.run_assistant", fake_engine)
-    response = client.post("/assistant", data={
-        "csrf_token": csrf(client), "project_id": str(project_id),
-        "body": "Na čem pracujeme?", "nonce": "test-chat-nonce-12345"
-    })
-    assert response.status_code == 302
-    assert "project=" in response.headers["Location"]
-    assert captured["project_id"] == project_id
-    assert [p.name for p in captured["projects"]] == ["Obchodní projekt"]
-    result = client.get(response.headers["Location"])
-    assert result.status_code == 200
-    assert "Pracovní nástěnka".encode() in result.data
-    # The original conversation still exists, only the full-page chat UI is removed.
-    assert "Na čem pracujeme?".encode() not in client.get("/").data
-    from ema.models import AssistantThread
-    from sqlalchemy.orm import Session
-    with Session(client.application.extensions["ema_engine"]) as db:
-        thread = db.scalar(select(AssistantThread).where(AssistantThread.project_id == project_id))
-        thread_id = thread.id
-    history = client.get(f"/assistant/threads/{thread_id}")
-    assert history.status_code == 200
-    assert history.get_json()["messages"][0]["text"] == "Na čem pracujeme?"
-    assert "Nic jsem nezměnila." in history.get_json()["messages"][1]["text"]
-    from sqlalchemy.orm import Session
-    with Session(client.application.extensions["ema_engine"]) as db:
-        turns = db.scalars(select(AssistantTurn).order_by(AssistantTurn.id)).all()
-        assert [(t.role, t.user_id, t.project_id) for t in turns] == [
-            ("user", 1, project_id), ("assistant", 1, project_id)]
-
-
-def test_project_only_guest_cannot_prompt_ai_with_other_project_data(client, monkeypatch):
-    assert login(client, "bob@example.cz", "b-password-12345").status_code == 302
-    client.application.config.update(EMA_AI_ENGINE_API_KEY="test-engine-key", EMA_AI_ALLOWED_EMAILS="bob@example.cz")
-    called = []
-    monkeypatch.setattr("ema.web.run_assistant", lambda **kw: (called.append(kw) or "OK"))
-    own = client.application.test_ids["project"]
-    assert client.post("/assistant", data={
-        "csrf_token": csrf(client), "project_id": "999999",
-        "body": "Přečti mi cizí projekt"
-    }).status_code == 403
-    assert not called
-    assert client.get("/?project=999999").status_code == 403
-    assert client.get(f"/?project={own}").status_code == 200
-    assert b"Klienti / CRM" not in client.get(f"/?project={own}").data
-
-
 def test_schema_upgrade_restores_mailbox_columns_without_data_loss(tmp_path):
     from sqlalchemy import text, inspect
     from ema.schema_upgrade import upgrade_schema
@@ -230,3 +164,14 @@ def test_schema_upgrade_restores_mailbox_columns_without_data_loss(tmp_path):
         assert row[1] == ""
         assert row[2] == ""
     assert inspect(engine).has_table("assistant_turns")
+
+
+def test_dashboard_without_legacy_chat_and_central_opt_in(client):
+    assert login(client,"alice@example.cz","a-password-12345").status_code==302
+    assert "Pracovní nástěnka".encode() in client.get("/").data
+    assert b"data-ema-chat-drawer" not in client.get("/").data
+    assert client.get("/assistant/threads").status_code==404
+    assert client.post("/assistant/api/message",data={"csrf_token":csrf(client)}).status_code==404
+    client.application.config.update(EMA_FRESH_CHAT_ENABLED=True,EMA_FRESH_CHAT_SECRET="x"*48,EMA_FRESH_CHAT_USER_IDS="")
+    assert b"data-fresh-chat-host" in client.get("/").data
+    assert b'data-page="home"' in client.get("/").data

@@ -28,14 +28,13 @@ from .mail_folders import (
     fetch_folder_page, special_folder, move_message, move_many_messages,
     append_sent_copy, empty_trash_batch, preview_trash_all, empty_trash_all, is_trash_folder, set_server_flags,
 )
-from .assistant_service import AssistantError, run_assistant
-from .ai_connection import seal_connector_key, reveal_connector_key, verify_connector_key
+from .ai_connection import AssistantError, seal_connector_key, reveal_connector_key, verify_connector_key
 from .contact_import import ImportErrorCSV, analyze_contacts, MAX_CSV_BYTES
 from .fresh_core_contacts import FreshCoreError, canonical_site, fetch_page, synchronize_source, update_csv_origin
 from .schema_upgrade import upgrade_schema
 from .ops import code_identity, collect_ops, verify_bearer
 from .models import (
-    Audit, AssistantTurn, AssistantThread, AssistantMessageAttempt, AIEngineConnection, Base, ChatMessage, Company, Contact, ContactOrigin, CompanyOrigin, FreshCoreSource, MailFolder, Mailbox, MailboxGrant, MailboxView, MailFolderView, MailboxConnectionCheck, MailMessage, MailUserState,
+    Audit, AIEngineConnection, Base, ChatMessage, Company, Contact, ContactOrigin, CompanyOrigin, FreshCoreSource, MailFolder, Mailbox, MailboxGrant, MailboxView, MailFolderView, MailboxConnectionCheck, MailMessage, MailUserState,
     Membership, Opportunity, Organization, Outbound, OpsIncident, OpsJobRun, OpsDeployment, Project, ProjectGrant,
     Task, User, make_session, now,
 )
@@ -448,21 +447,6 @@ def create_app(test_config=None):
         if app.config["EMA_AI_ENGINE_API_KEY"] and g.user.email.lower() in allowed:
             return app.config["EMA_AI_ENGINE_API_KEY"]
         raise AssistantError("Fresh AI Engine není ověřený v Superadminu.")
-
-    def engine_available():
-        try:
-            active_engine_key()
-            return True
-        except AssistantError:
-            return False
-
-    def user_thread(tid):
-        row = g.db.get(AssistantThread, tid) if tid else None
-        if row is None or row.user_id != g.user.id:
-            abort(404)
-        if row.project_id:
-            project_or_403(row.project_id)
-        return row
 
     @app.route("/")
     @login_required
@@ -2127,153 +2111,6 @@ def create_app(test_config=None):
         flash("Heslo bylo změněno. Přihlas se novým heslem.", "success")
         return redirect(url_for("login"))
 
-    def send_ema_turn(thread, question, nonce, page_context="unknown"):
-        if fresh_integration.enabled(g.user):
-            raise AssistantError("Pro nové zprávy použij centrální Fresh Chat.")
-        # Record a unique attempt before a single billable request. Never repeat
-        # an uncertain request when the browser double-submits or times out.
-        if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", nonce):
-            abort(400, description="Neplatné ID zprávy")
-        attempt = AssistantMessageAttempt(nonce=nonce, user_id=g.user.id,
-                                          thread_id=thread.id, state="pending")
-        g.db.add(attempt)
-        try:
-            g.db.commit()
-        except IntegrityError:
-            g.db.rollback()
-            raise AssistantError("Tento požadavek již byl přijat; automatické opakování není povoleno.")
-        # Screen hint is untrusted client input: never grant data or permissions from it.
-        allowed_pages = {"home", "mail_hub", "mail_detail", "compose_mail",
-                         "database_hub", "task_hub", "project_hub", "project_detail",
-                         "account_hub", "superadmin", "unknown"}
-        page_context = page_context if page_context in allowed_pages else "unknown"
-        pid = thread.project_id
-        selected = project_or_403(pid) if pid else None
-        recent = g.db.scalars(select(AssistantTurn).where(
-            AssistantTurn.user_id == g.user.id, AssistantTurn.thread_id == thread.id
-        ).order_by(AssistantTurn.id.desc()).limit(8)).all()
-        ctx, scope_orgs, scope_projects = current_scope()
-        visible = [selected] if selected else scope_projects
-        # The dashboard lists tasks even without a selected project. The
-        # assistant must read from the exact same authorized task scope.
-        all_visible_tasks = (g.db.scalars(select(Task).where(
-            Task.project_id == pid, Task.organization_id == selected.organization_id
-        ).order_by(Task.done, Task.due_at.is_(None), Task.due_at.asc(), Task.id.desc())
-         .limit(200)).all() if selected else
-         visible_tasks(g.db, scope_orgs, scope_projects))
-        open_tasks = [task for task in all_visible_tasks if not task.done]
-        tasks_for_context = open_tasks[:35]
-        task_projects = {p.id: p.name for p in ctx["accessible_projects"]}
-        g.db.add(AssistantTurn(user_id=g.user.id, thread_id=thread.id, project_id=pid,
-                               role="user", body=question))
-        if thread.title == "Nový rozhovor":
-            thread.title = question.replace("\n", " ")[:95]
-        thread.updated_at = now()
-        g.db.commit()
-        try:
-            answer = run_assistant(
-                key=active_engine_key(), base_url=app.config["EMA_AI_ENGINE_BASE_URL"],
-                user_id=g.user.id, project_id=pid, question=question,
-                projects=[selected] if selected else visible,
-                selected_project=selected, tasks=tasks_for_context,
-                recent_turns=list(reversed(recent)),
-                page_context=page_context,
-                task_count=len(open_tasks),
-                task_list_truncated=len(open_tasks) > len(tasks_for_context) or len(all_visible_tasks) >= 200,
-                task_project_names=task_projects,
-            )
-        except AssistantError:
-            attempt.state = "failed"
-            g.db.commit()
-            raise
-        g.db.add(AssistantTurn(user_id=g.user.id, thread_id=thread.id, project_id=pid,
-                               role="assistant", body=answer))
-        attempt.state = "completed"
-        thread.updated_at = now()
-        audit("assistant.reply", f"thread:{thread.id}", selected.organization_id if selected else None)
-        g.db.commit()
-        return answer
-
-    @app.get("/assistant/threads")
-    @login_required
-    def assistant_threads_api():
-        threads = g.db.scalars(select(AssistantThread).where(
-            AssistantThread.user_id == g.user.id
-        ).order_by(AssistantThread.updated_at.desc(), AssistantThread.id.desc()).limit(80)).all()
-        accessible = {p.id for p in base_context()["accessible_projects"]}
-        visible = [t for t in threads if not t.project_id or t.project_id in accessible]
-        response = app.json.response({
-            "threads": [{"id": t.id, "project_id": t.project_id,
-                         "title": t.title, "updated_at": t.updated_at.isoformat()} for t in visible],
-            "ready": engine_available(),
-        })
-        response.headers["Cache-Control"] = "no-store"
-        return response
-
-    @app.get("/assistant/threads/<int:thread_id>")
-    @login_required
-    def assistant_thread_api(thread_id):
-        thread = user_thread(thread_id)
-        messages = g.db.scalars(select(AssistantTurn).where(
-            AssistantTurn.user_id == g.user.id, AssistantTurn.thread_id == thread.id
-        ).order_by(AssistantTurn.id.desc()).limit(80)).all()
-        return app.json.response({
-            "thread": {"id": thread.id, "title": thread.title, "project_id": thread.project_id},
-            "messages": [{"role": item.role, "text": item.body,
-                          "created_at": item.created_at.isoformat()}
-                         for item in reversed(messages)],
-        })
-
-    @app.post("/assistant/threads")
-    @login_required
-    def assistant_thread_create():
-        pid = positive_id("project_id")
-        if field("project_id") and not pid:
-            abort(400)
-        if pid:
-            project_or_403(pid)
-        thread = AssistantThread(user_id=g.user.id, project_id=pid, title="Nový rozhovor")
-        g.db.add(thread)
-        g.db.commit()
-        return app.json.response({"id": thread.id, "project_id": pid}), 201
-
-    @app.post("/assistant/api/message")
-    @login_required
-    def assistant_chat_api():
-        thread = user_thread(positive_id("thread_id"))
-        question = required("body", 4000)
-        try:
-            answer = send_ema_turn(thread, question, field("nonce", 80),
-                                   field("page_context", 60))
-            return app.json.response({"thread_id": thread.id, "answer": answer})
-        except AssistantError as ex:
-            return app.json.response({"error": str(ex), "thread_id": thread.id}), 422
-
-    @app.post("/assistant")
-    @login_required
-    def ask_assistant():
-        pid = positive_id("project_id")
-        if field("project_id") and not pid:
-            abort(400)
-        if pid:
-            project_or_403(pid)
-        tid = positive_id("thread_id")
-        if tid:
-            thread = user_thread(tid)
-            if thread.project_id != pid:
-                abort(403)
-        else:
-            thread = AssistantThread(user_id=g.user.id, project_id=pid, title="Nový rozhovor")
-            g.db.add(thread)
-            g.db.commit()
-        question = required("body", 4000)
-        try:
-            send_ema_turn(thread, question, field("nonce", 80))
-        except AssistantError as ex:
-            flash(str(ex), "error")
-        return redirect(url_for("home", project=pid, thread=thread.id)
-                        if pid else url_for("home", thread=thread.id))
-
     @app.post("/projects")
     @login_required
     def create_project():
@@ -3025,6 +2862,21 @@ def create_app(test_config=None):
         row.checked_at = now()
         g.db.commit()
         return redirect(url_for("superadmin")+"#ops-intelligence")
+
+    @app.post("/superadmin/intelligence/chat-pair")
+    @admin_required
+    def intelligence_chat_pair():
+        try:
+            fresh_integration.pair_with_chat(field("pair_code",128),g.db)
+        except (ValueError,AssistantError) as exc:
+            flash(str(exc),"error")
+        except Exception:
+            flash("Fresh Chat není dostupný.","error")
+        else:
+            audit("fresh_chat.pair","ema")
+            g.db.commit()
+            flash("Ema spárována. Uživatelé mají chat automaticky podle oprávnění.","success")
+        return redirect(url_for("superadmin")+"#ops-chat")
 
     @app.route("/superadmin")
     @admin_required
