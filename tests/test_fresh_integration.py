@@ -21,7 +21,11 @@ def test_host_session_and_revocation(client):
     service=app.test_client()
     headers={"Authorization":"Bearer "+SECRET}
     assert service.post("/v1/chat/context",json=ctx).status_code==403
-    assert service.post("/v1/chat/context",json=ctx,headers=headers).json["allowed"]
+    with patch("ema.fresh_integration.application_engine_key",return_value="operator-key-"+"k"*40):
+        result=service.post("/v1/chat/context",json=ctx,headers=headers)
+        assert result.json["allowed"]
+        from ema.fresh_integration import digest
+        assert result.json["billing_key_hash"]==digest("operator-key-"+"k"*40)
     assert service.post("/v1/chat/context",json=dict(ctx,external_user_id="2"),headers=headers).status_code==403
     client.post("/logout",data={"csrf_token":csrf(client)})
     assert service.post("/v1/chat/context",json=ctx,headers=headers).status_code==403
@@ -51,7 +55,7 @@ def test_work_access_approval_and_replay(client):
 def test_pair_cli(client):
     app=client.application
     app.config.update(EMA_FRESH_CHAT_SECRET="x"*48,EMA_FRESH_CHAT_HOST_ORIGIN="https://hub.freshcrackers.cz")
-    with patch("ema.fresh_integration.build_opener") as opener:
+    with patch("ema.fresh_integration.build_opener") as opener,patch("ema.fresh_integration.application_engine_key",return_value="operator-key-"+"k"*40):
         response=opener.return_value.open.return_value.__enter__.return_value
         response.read.return_value=b'{"ok":true}'
         result=app.test_cli_runner().invoke(args=["fresh_integration","pair","--code","a"*43])
@@ -60,8 +64,40 @@ def test_pair_cli(client):
         assert req.full_url=="https://chat.freshcrackers.cz/v1/embed/pair"
         assert req.get_header("Authorization")=="Bearer "+"x"*48
         assert "x"*48 not in result.output
+        assert req.get_header("X-fresh-engine-key")=="operator-key-"+"k"*40
+        assert "k"*40 not in result.output
 
 
 def test_fresh_key_link_rejects_unsolicited_callback(client):
     assert login(client,"alice@example.cz","a-password-12345").status_code==302
     assert client.get("/account/fresh-key/callback?state=x&fresh_key_code="+"a"*56).status_code==403
+
+
+def test_every_eligible_local_user_opens_chat_without_mapping(client):
+    app=client.application
+    app.config.update(EMA_FRESH_CHAT_ENABLED=True,EMA_FRESH_CHAT_USER_IDS="",EMA_FRESH_CHAT_SECRET=SECRET,EMA_FRESH_CHAT_HOST_ORIGIN="https://ema.example.cz")
+    assert login(client,"alice@example.cz","a-password-12345").status_code==302
+    with patch("ema.fresh_integration.request_grant",return_value={"grant":"one"}):
+        assert client.post("/chat/bootstrap",json={"nonce":"n"*32,"context":{"module":"home"}},headers={"X-CSRF-Token":csrf(client)}).status_code==200
+    client.post("/logout",data={"csrf_token":csrf(client)})
+    assert login(client,"bob@example.cz","b-password-12345").status_code==302
+    with patch("ema.fresh_integration.request_grant",return_value={"grant":"two"}) as grant:
+        assert client.post("/chat/bootstrap",json={"nonce":"n"*32,"context":{"module":"home"}},headers={"X-CSRF-Token":csrf(client)}).status_code==200
+        assert grant.call_args.args[0]["external_user_id"]=="2"
+
+
+def test_legacy_history_remains_exportable_but_not_writable(client):
+    from ema.models import AssistantThread,AssistantTurn
+    from sqlalchemy.orm import Session
+    with Session(client.application.extensions["ema_engine"]) as db:
+        t=AssistantThread(user_id=1,title="Archive")
+        db.add(t);db.flush()
+        db.add(AssistantTurn(user_id=1,thread_id=t.id,role="user",body="Archived text"))
+        db.commit()
+    assert login(client,"alice@example.cz","a-password-12345").status_code==302
+    response=client.get("/chat/legacy-history")
+    assert response.status_code==200 and "Archived text" in response.get_data(as_text=True)
+    assert client.post("/assistant",data={"csrf_token":csrf(client),"body":"No"}).status_code==404
+    client.post("/logout",data={"csrf_token":csrf(client)})
+    assert login(client,"bob@example.cz","b-password-12345").status_code==302
+    assert "Archived text" not in client.get("/chat/legacy-history").get_data(as_text=True)
