@@ -62,7 +62,7 @@ def list_page(app_code, actor, after_id):
     return result
 
 def register_flask(app, app_code, identity, path='/feedback', name='fresh_feedback', csrf_kind='own', back='/', guard=None):
-    from flask import Blueprint, request, session, abort, jsonify, render_template, make_response
+    from flask import Blueprint, request, session, abort, jsonify, render_template, make_response, redirect, url_for
     bp=Blueprint(name,__name__)
     def token():
         if csrf_kind=='ema': return session.get('csrf','')
@@ -74,16 +74,24 @@ def register_flask(app, app_code, identity, path='/feedback', name='fresh_feedba
         return guard(view) if guard else view
     @bp.get(path)
     @protect
+    def legacy_page():
+        actor=identity()
+        if not actor: abort(401)
+        if not actor.get('admin'): abort(403)
+        return redirect(url_for(name+'.page',after_id=request.args.get('after_id',0,type=int)),code=303)
+    @bp.get('/superadmin/feedback')
+    @protect
     def page():
         actor=identity()
         if not actor: abort(401)
+        if not actor.get('admin'): abort(403)
         try:
             result=list_page(app_code,actor,request.args.get('after_id',0,type=int))
             unavailable=False
         except Unavailable:
             result=dict(records=[],has_more=False,next_after_id=0); unavailable=True
         response=make_response(render_template('fresh_feedback.html',rows=result['records'],has_more=result['has_more'],
-            next_after_id=result['next_after_id'],unavailable=unavailable,feedback_path=path,feedback_back=back,feedback_csrf=token(),feedback_admin=actor.get('admin',False)),503 if unavailable else 200)
+            next_after_id=result['next_after_id'],unavailable=unavailable,feedback_path='/superadmin/feedback',feedback_back='/superadmin',feedback_csrf=token(),feedback_admin=actor.get('admin',False)),503 if unavailable else 200)
         response.headers['Cache-Control']='no-store'
         return response
     @bp.post(path+'/submit')

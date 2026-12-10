@@ -21,7 +21,7 @@ def test_pwa_manifest_named_ema_and_keeps_existing_install_identity(web_client):
     assert {icon["sizes"] for icon in data["icons"]} >= {"192x192", "512x512"}
 
 
-def test_pwa_install_link_after_account_settings_on_all_primary_pages(web_client):
+def test_pwa_install_and_profile_link_in_bottom_management_on_all_primary_pages(web_client):
     client = web_client
     login(client, "owner")
     for path in ("/", "/mail", "/projects", "/database", "/tasks", "/account"):
@@ -32,7 +32,17 @@ def test_pwa_install_link_after_account_settings_on_all_primary_pages(web_client
         assert 'aria-controls="ema-install-dialog"' in html, path
         assert 'id="ema-install-dialog"' in html, path
         assert "Nainstalovat EMA" in html, path
-        assert html.index("Nastavení účtu") < html.index("Nainstalovat EMA"), path
+        # UX v1.1: account settings is the clickable user name in the footer,
+        # not a separate navigation row. Installation remains in the lower management group.
+        management = html.split('<div class="ema-sidebar-management">', 1)[1].split('</aside>', 1)[0]
+        assert 'id="ema-install-button"' in management, path
+        assert 'class="mini ema-account-link" href="/account" title="Nastavení účtu"' in management, path
+        assert 'class="logout"' in management, path
+        assert 'href="/feedback"' not in management, path
+        assert 'href="/superadmin/feedback"' not in management, path
+        assert 'id="ema-feedback-dialog"' in html, path
+        assert 'data-feedback-open' in html and 'action="/feedback/submit"' in html, path
+        assert html.count('id="ema-feedback-dialog"') == 1, path
         assert 'id="ema-pwa-splash"' in html, path
         assert "icons/ema-source.jpg" in html, path
         assert "apple-mobile-web-app-title\" content=\"EMA" in html

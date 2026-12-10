@@ -31,19 +31,33 @@ class FreshFeedbackContract(unittest.TestCase):
             self.assertEqual(self.client.post('/feedback/submit',json=body,headers={'X-CSRF-Token':'test-token'}).status_code,503)
     def test_list_scoped_read_only_and_escaped(self):
         def central(app_code,method,data=None,params=None):
-            self.assertEqual(method,'GET');self.assertEqual(params['user_id'],'7')
+            self.assertEqual(method,'GET');self.assertNotIn('user_id',params)
             return {'records':[dict(id=1,app_code='ema',user_id='7',display_name='Tester',category='bug',message='<script>alert(1)</script>',created_at='2026-12-10',status='new')],'has_more':False,'next_after_id':1}
-        with patch.object(feedback,'call',side_effect=central):
-            r=self.client.get('/feedback')
+        with patch.object(feedback,'call',side_effect=central) as call:
+            self.assertEqual(self.client.get('/feedback').status_code,403)
+            self.assertEqual(self.client.get('/superadmin/feedback').status_code,403)
+            call.assert_not_called()
+            self.actor['admin']=True
+            self.assertEqual(self.client.get('/feedback').status_code,303)
+            r=self.client.get('/superadmin/feedback')
             self.assertEqual(r.status_code,200);self.assertIn(b'&lt;script&gt;',r.data)
             self.assertNotIn(b'Znovu otev',r.data)
             self.assertEqual(self.client.post('/feedback/1/status').status_code,404)
         with patch.object(feedback,'call',return_value={'records':[dict(app_code='eda',user_id='7')],'has_more':False,'next_after_id':1}):
-            self.assertEqual(self.client.get('/feedback').status_code,503)
+            self.assertEqual(self.client.get('/superadmin/feedback').status_code,503)
         self.actor=None
-        self.assertEqual(self.client.get('/feedback').status_code,401)
+        self.assertEqual(self.client.get('/superadmin/feedback').status_code,401)
     def test_admin_app_scope(self):
         with patch.object(feedback,'call',return_value={'records':[],'has_more':False,'next_after_id':0}) as call:
             feedback.list_page('ema',dict(id=7,admin=True),0)
             self.assertNotIn('user_id',call.call_args.kwargs['params'])
+    def test_customer_dialog_and_admin_navigation_are_separate(self):
+        template=(ROOT/'templates/base.html').read_text()
+        self.assertIn('data-feedback-open',template)
+        self.assertIn("url_for('fresh_feedback.send')",template)
+        self.assertNotIn('href="/feedback"',template)
+        self.assertIn('ema-sidebar-work',template)
+        self.assertIn('ema-sidebar-management',template)
+        self.assertIn("url_for('account_hub')",template)
+        self.assertIn("url_for('fresh_feedback.page')",(ROOT/'templates/app.html').read_text())
 if __name__=='__main__':unittest.main()
