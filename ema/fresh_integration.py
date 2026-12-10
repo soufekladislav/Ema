@@ -139,6 +139,20 @@ def engine_sso(base,key,path,payload):
         raise ValueError("Fresh Key odmítl propojení (HTTP "+str(exc.code)+").") from None
 
 
+def central_link(base,key,payload):
+    if base.rstrip("/")!="https://aiengine.freshcrackers.cz":
+        raise ValueError("Neplatná adresa Fresh Key.")
+    req=Request(base.rstrip("/")+"/v1/fresh-key/central-link",data=json.dumps(payload).encode(),
+        headers={"Authorization":"Bearer "+key,"X-Fresh-App":"ema","Content-Type":"application/json"},method="POST")
+    try:
+        with build_opener(NoRedirect()).open(req,timeout=12) as res:
+            data=json.loads(res.read(16000))
+        if not isinstance(data,dict) or data.get("ok") is not True:
+            raise ValueError("Fresh Key operaci nepotvrdil.")
+    except HTTPError as exc:
+        raise ValueError("Fresh Key odmítl připojení.") from None
+
+
 def pair_with_chat(code,db):
     origin=current_app.config["EMA_FRESH_CHAT_HOST_ORIGIN"]
     key=current_app.config["EMA_FRESH_CHAT_SECRET"]

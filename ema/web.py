@@ -419,10 +419,14 @@ def create_app(test_config=None):
             email = field("email").lower()
             user = g.db.scalar(select(User).where(User.email == email))
             if user and user.active and check_password_hash(user.password_hash, request.form.get("password") or ""):
+                pending=session.get("ema_central_link")
                 session.clear()
                 session["csrf"] = secrets.token_urlsafe(24)
                 session["uid"] = user.id
                 session.permanent = True
+                if isinstance(pending,dict) and pending.get("expires",0)>time():
+                    session["ema_central_link"]=pending
+                    return redirect(url_for("fresh_key_central"),code=303)
                 return redirect(url_for("home"))
             flash("Přihlášení se nezdařilo", "error")
         return render_template("login.html")
@@ -2025,6 +2029,34 @@ def create_app(test_config=None):
                           all_projects=ctx["accessible_projects"],
                           account_mailboxes=sorted(boxes, key=lambda b: b.address.lower()),
                           editable_mailbox_ids={b.id for b in boxes if b.organization_id in admin_org_ids})
+
+    @app.get("/account/fresh-key/central")
+    def fresh_key_central():
+        # Initiated by the central Fresh Key account. No separate consent form.
+        code=request.args.get("code","")
+        if code:
+            if not re.fullmatch(r"[A-Za-z0-9_-]{56}",code):abort(400)
+            session["ema_central_link"]={"code":code,"expires":int(time())+300}
+            response=redirect(url_for("fresh_key_central"),code=303)
+            response.headers["Referrer-Policy"]="no-referrer"
+            response.headers["Cache-Control"]="no-store"
+            return response
+        pending=session.get("ema_central_link")
+        if not isinstance(pending,dict) or pending.get("expires",0)<time():abort(400)
+        if not g.user:return redirect(url_for("login"),code=303)
+        session.pop("ema_central_link",None)
+        target="https://aiengine.freshcrackers.cz/account/fresh-key"
+        try:
+            key=active_engine_key()
+            fresh_integration.central_link(app.config["EMA_AI_ENGINE_BASE_URL"],key,
+                {"code":pending["code"],"external_user_id":str(g.user.id),"email":g.user.email})
+        except (ValueError,AssistantError):
+            return redirect(target+"?error=Pripojeni+se+nepodarilo.+Over+shodu+uctu+a+API+konektor.",code=303)
+        except Exception:
+            return redirect(target+"?error=Fresh+Key+neni+dostupny.",code=303)
+        audit("fresh_key.central_link",str(g.user.id))
+        g.db.commit()
+        return redirect(target+"?notice=worker_connected",code=303)
 
     @app.post("/account/fresh-key/link")
     @login_required

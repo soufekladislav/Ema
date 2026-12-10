@@ -126,3 +126,22 @@ def test_fresh_key_inventory_returns_only_actual_local_project_roles(client):
     assert guest.json["total"]==1
     assert client.post(url,json=dict(body,external_user_id=999),headers=headers).status_code==403
     assert client.post(url,json=dict(body,arguments={"offset":1}),headers=headers).json["items"]==[]
+
+
+def test_central_fresh_key_connection_uses_authenticated_local_user(client):
+    code="a"*56
+    with patch("ema.fresh_integration.central_link") as link:
+        response=client.get("/account/fresh-key/central?code="+code)
+        assert response.status_code==303
+        assert response.headers["Referrer-Policy"]=="no-referrer"
+        assert client.get("/account/fresh-key/central").status_code==303
+        link.assert_not_called()
+        assert login(client,"alice@example.cz","a-password-12345").status_code==303
+        with patch("ema.web.reveal_connector_key",return_value="operator-key"),patch("ema.web.AssistantError",ValueError):
+            client.application.config.update(EMA_AI_ENGINE_API_KEY="operator-key",EMA_AI_ALLOWED_EMAILS="alice@example.cz")
+            result=client.get("/account/fresh-key/central")
+        assert result.status_code==303
+        link.assert_called_once()
+        assert link.call_args.args[2]=={"code":code,"external_user_id":"1","email":"alice@example.cz"}
+        assert "notice=worker_connected" in result.headers["Location"]
+        assert client.get("/account/fresh-key/central").status_code==400
