@@ -41,3 +41,21 @@ def test_mime_small_fallback_checks_fresh_size_and_uid(monkeypatch):
     assert fetch_message_mime(box,row,"key")==raw
     with pytest.raises(MailError):
         fetch_message_mime(box,row,"key",max_bytes=5)
+
+
+def test_preview_failure_is_recorded_without_private_data(seeded,monkeypatch):
+    from sqlalchemy.orm import Session
+    from sqlalchemy import select
+    from ema.models import OpsIncident
+    client=seeded
+    login(client,"owner")
+    def fail(*args,**kwargs):
+        raise MailError("private-example")
+    monkeypatch.setattr("ema.web.preview_message",fail)
+    from flask import url_for
+    with client.application.test_request_context():
+        url=url_for("mail_quick_preview",mail_id=client.ids_v1["message"])
+    assert client.get(url).status_code==422
+    with Session(client.application.extensions["ema_engine"]) as db:
+        incident=db.scalar(select(OpsIncident).where(OpsIncident.category=="mail_preview_failed"))
+        assert incident is not None and incident.endpoint=="mail_quick_preview"

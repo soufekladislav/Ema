@@ -364,6 +364,19 @@ def create_app(test_config=None):
         resp.headers["Cache-Control"] = ("public, max-age=3600" if request.path.startswith("/static/") else "no-store")
         return resp
 
+    def record_mail_incident(category):
+        # A separate transaction: telemetry must not commit or roll back user work.
+        # Only fixed codes, no addresses, query text, provider error or credentials.
+        try:
+            with SessionLocal() as db:
+                if inspect(db.get_bind()).has_table("ops_incidents"):
+                    db.add(OpsIncident(request_id=secrets.token_hex(12),
+                                       endpoint=(request.endpoint or "unknown")[:90],
+                                       category=category))
+                    db.commit()
+        except Exception:
+            app.logger.warning("EMA operational incident could not be recorded: %s", category)
+
     @app.errorhandler(Exception)
     def record_unhandled_exception(exc):
         from werkzeug.exceptions import HTTPException
@@ -589,6 +602,8 @@ def create_app(test_config=None):
         if len(search_q)>=2:
             search_boxes = [selected] if selected else [b for b in boxes if b.id not in prefs or prefs[b.id].included]
             clauses, search_warnings = search_body(g.db, search_boxes, app.config["MAIL_ENCRYPTION_KEY"], search_q)
+            if search_warnings:
+                record_mail_incident("mail_search_partial")
             conditions = (MailMessage.mailbox_id.in_([b.id for b in search_boxes]),
                           MailFolder.mailbox_id == MailMessage.mailbox_id,
                           MailMessage.uidvalidity == MailFolder.uidvalidity,
@@ -1021,6 +1036,7 @@ def create_app(test_config=None):
                                       project_org_names=base_context()["project_org_names"])
             return {"html": content, "read": confirmed_read, "warning": flag_warning}
         except MailError as ex:
+            record_mail_incident("mail_preview_failed")
             return {"error": str(ex)}, 422
 
     @app.get("/mail/<int:mail_id>/attachment/<int:part_index>")
@@ -2779,6 +2795,7 @@ def create_app(test_config=None):
             except MailError as ex:
                 warning += " Změna \Seen selhala: " + str(ex)
         except MailError as ex:
+            record_mail_incident("mail_preview_failed")
             preview, warning = None, str(ex)
         can_link, projs = writable_mail_projects(box)
         return render("mail-detail", message=msg, selected_box=box, preview=preview,
@@ -2941,6 +2958,7 @@ def create_app(test_config=None):
         try:
             state, verifier, destination = google_mail.start(box)
         except (google_mail.GoogleOAuthError, ValueError) as ex:
+            record_mail_incident("gmail_oauth_start_failed")
             flash(str(ex) if isinstance(ex,google_mail.GoogleOAuthError) else "Google OAuth není nakonfigurováno.", "error")
             return redirect(url_for("edit_mailbox", org_id=org_id, box_id=box_id))
         session["gmail_oauth"] = {"state":state, "verifier":verifier, "uid":g.user.id,
@@ -2954,6 +2972,7 @@ def create_app(test_config=None):
         pending = session.pop("gmail_oauth", None)
         state = request.args.get("state","")
         if not isinstance(pending,dict) or pending.get("uid") != g.user.id or pending.get("expires",0) < time() or not state.isascii() or not secrets.compare_digest(pending.get("state",""), state):
+            record_mail_incident("gmail_oauth_state_failed")
             abort(400, description="Google autorizace vypršela nebo nesouhlasí. Zopakuj připojení.")
         org_id, box_id = pending["org"], pending["box"]
         try:
@@ -2965,6 +2984,7 @@ def create_app(test_config=None):
             abort(403)
         destination = url_for("edit_mailbox", org_id=org_id, box_id=box_id)
         if request.args.get("error") or not request.args.get("code"):
+            record_mail_incident("gmail_oauth_denied")
             flash("Google autorizace nebyla dokončena. Dosavadní údaje zůstaly zachované.", "error")
             return redirect(destination, code=303)
         if hashlib.sha256(box.credential.encode()).hexdigest() != pending["credential_sha"]:
@@ -2974,6 +2994,7 @@ def create_app(test_config=None):
             refresh = google_mail.exchange(request.args["code"], pending["verifier"], box)
             box.credential = google_mail.PREFIX + encrypt_password(refresh, app.config["MAIL_ENCRYPTION_KEY"])
         except (google_mail.GoogleOAuthError, MailError, ValueError) as ex:
+            record_mail_incident("gmail_oauth_exchange_failed")
             flash(str(ex) if isinstance(ex,(google_mail.GoogleOAuthError,MailError)) else "Google údaje se nepodařilo bezpečně uložit.", "error")
             return redirect(destination, code=303)
         box.status, box.sync_error = "not_synced", ""
