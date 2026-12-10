@@ -325,6 +325,29 @@ def work():
         args=body.get("arguments") or {}
         if not isinstance(args,dict):
             raise ValueError()
+        if op=="projects.inventory":
+            # Metadata only, for the previously verified Fresh Key identity.
+            # Do not publish mail, tasks, description or other work data.
+            if set(args)-{"offset"}:raise ValueError()
+            offset=args.get("offset",0)
+            if type(offset) is not int or not 0<=offset<=10000:raise ValueError()
+            projects,_,_=scope(g.db,uid,None,None)
+            memberships=dict(g.db.execute(select(Membership.organization_id,Membership.role)
+                .where(Membership.user_id==uid)).all())
+            grants=dict(g.db.execute(select(ProjectGrant.project_id,ProjectGrant.role)
+                .where(ProjectGrant.user_id==uid)).all())
+            rows=[]
+            for p in projects:
+                try:project_access(g.db,uid,p.id)
+                except Forbidden:continue
+                role=memberships.get(p.organization_id)
+                if role=="owner":local_role="owner"
+                elif role=="admin":local_role="manager"
+                elif role=="member" or grants.get(p.id) in ("manager","editor"):local_role="editor"
+                else:local_role="viewer"
+                org=g.db.get(Organization,p.organization_id)
+                rows.append(dict(id=p.id,name=p.name,organization_name=org.name,role=local_role))
+            return jsonify(ok=True,items=rows[offset:offset+100],total=len(rows),offset=offset)
         if op in ("projects.list","tasks.list"):
             oid=parse_id(args.get("organization_id"),True)
             pid=parse_id(args.get("project_id"),True)

@@ -101,3 +101,28 @@ def test_legacy_history_remains_exportable_but_not_writable(client):
     client.post("/logout",data={"csrf_token":csrf(client)})
     assert login(client,"bob@example.cz","b-password-12345").status_code==302
     assert "Archived text" not in client.get("/chat/legacy-history").get_data(as_text=True)
+
+
+def test_fresh_key_inventory_returns_only_actual_local_project_roles(client):
+    from ema.models import Organization,Project
+    from sqlalchemy.orm import Session
+    app=client.application
+    app.config.update(EMA_FRESH_WORK_SECRET=WORK,EMA_FRESH_CHAT_SECRET=SECRET)
+    with Session(app.extensions["ema_engine"]) as db:
+        other=Organization(name="Private company")
+        db.add(other);db.flush()
+        db.add(Project(organization_id=other.id,name="Private project"))
+        db.commit()
+    url="/v1/fresh-key/work"
+    body={"external_user_id":1,"operation":"projects.inventory","arguments":{}}
+    assert client.post(url,json=body,headers={"Authorization":"Bearer "+SECRET}).status_code==403
+    headers={"Authorization":"Bearer "+WORK}
+    result=client.post(url,json=body,headers=headers)
+    assert result.status_code==200
+    assert result.json["total"]==1
+    assert result.json["items"]==[{"id":app.test_ids["project"],"name":"Obchodní projekt","organization_name":"Fresh Crackers","role":"owner"}]
+    guest=client.post(url,json=dict(body,external_user_id=2),headers=headers)
+    assert guest.json["items"][0]["role"]=="viewer"
+    assert guest.json["total"]==1
+    assert client.post(url,json=dict(body,external_user_id=999),headers=headers).status_code==403
+    assert client.post(url,json=dict(body,arguments={"offset":1}),headers=headers).json["items"]==[]
