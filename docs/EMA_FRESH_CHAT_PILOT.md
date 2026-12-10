@@ -25,3 +25,7 @@ Po nasazení Engine 0.8.16+ a Chat 0.6.16+: ve Fresh Chatu vytvořit jeden nový
 
 ## Fresh Key – centrální načtení projektů (10.12.2026)
 Existující ověřený účet Emy může v Engine/Fresh Key načíst metadata dostupných projektů pomocí operace projects.inventory ve stávajícím autentizovaném work API. Lokální ACL, role a aktivní účet jsou ověřeny v Emě. Bez mailu, úkolů či popisu projektu. Vyžaduje již nastavený EMA_FRESH_WORK_SECRET / FRESH_KEY_EMA_SERVICE_SECRET; žádné nové schválení každého projektu. Samotné vazby spravuje Fresh Key.
+
+## Centrální připojení Fresh Key
+První propojení existujícího účtu se spouští v AI Engine → Fresh Key → Ema → Připojit. Ema využije stávající lokální relaci; pokud není přihlášena, stačí běžné přihlášení. Bez dalšího potvrzení nebo nastavování v Emě. Server předá jednorázový kód, lokální ID a e-mail ověřenému Engine konektoru. Engine kontroluje shodu ověřené centrální identity; žádné automatické propojení pouze podle e-mailu. Odpojení a obnovení probíhá v centrálním Fresh Key.
+Pro prvotní centrální připojení se zároveň používá existující servisní klíč EMA_FRESH_WORK_SECRET, který Engine porovnává s FRESH_KEY_EMA_SERVICE_SECRET. Běžný API konektor sám nestačí k tvrzení identity Emy.
