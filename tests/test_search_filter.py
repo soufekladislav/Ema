@@ -2,7 +2,7 @@ from types import SimpleNamespace
 import pytest
 from ema.mail_service import fetch_message_mime, MailError
 from tests.test_mail_v1 import seeded
-from tests.test_navigation import login, csrf
+from tests.test_navigation import login, csrf, web_client
 
 def test_full_filter_uses_same_message_rows_and_subject(seeded,monkeypatch):
     client=seeded

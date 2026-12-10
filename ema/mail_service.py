@@ -301,8 +301,8 @@ def fetch_message_mime(box, row, key, *, folder_name="INBOX", max_bytes=MAX_MAIL
             if status != "OK":
                 raise MailError("IMAP server nepotvrdil velikost zprávy")
             headers = b" ".join(v for v in (data or []) if isinstance(v, bytes))
-            size = re.search(rb"\\bRFC822.SIZE (\\d+)\\b", headers, re.I)
-            uid = re.search(rb"\\bUID (\\d+)\\b", headers, re.I)
+            size = re.search(rb"\bRFC822\.SIZE\s+(\d+)\b", headers, re.I)
+            uid = re.search(rb"\bUID\s+(\d+)\b", headers, re.I)
             if not size or not uid or int(uid.group(1)) != row.uid:
                 raise MailError("IMAP server nepotvrdil identitu zprávy")
             n=int(size.group(1))
@@ -313,7 +313,7 @@ def fetch_message_mime(box, row, key, *, folder_name="INBOX", max_bytes=MAX_MAIL
             if status!="OK" or len(parts)!=1:
                 raise MailError("IMAP server vrátil neúplný obsah zprávy")
             prefix, raw=parts[0]
-            match=re.search(rb"\\bUID (\\d+)\\b",prefix,re.I)
+            match=re.search(rb"\bUID\s+(\d+)\b",prefix,re.I)
             if not match or int(match.group(1))!=row.uid or len(raw)!=n:
                 raise MailError("IMAP server nepotvrdil celý obsah zprávy")
             return raw
