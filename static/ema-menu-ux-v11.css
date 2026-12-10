@@ -1,0 +1,28 @@
+/* Fresh UX v1.1: viewport sidebar, independent work area, persistent account footer. */
+@media(min-width:761px){
+  body .layout > aside.sidebar{position:sticky;top:0;align-self:start;height:100vh;height:100dvh;min-height:0;max-height:100dvh;overflow:hidden;padding:18px 14px 12px;display:flex;flex-direction:column;gap:6px}
+}
+body .layout > .sidebar .ema-sidebar-work{min-height:0;flex:1 1 auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin}
+body .layout > .sidebar .ema-sidebar-management{flex:0 0 auto;min-width:0;max-height:55%;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+body .layout > .sidebar .ema-sidebar-management .label{display:block;margin-top:8px}
+body .layout > .sidebar .sidebar-bottom{margin-top:8px;padding:12px 7px 4px;align-items:flex-start;flex-wrap:wrap;gap:7px}
+body .layout > .sidebar .sidebar-bottom .ema-account-link{min-width:0;flex:1 1 100%;font-weight:600;overflow-wrap:anywhere}
+body .layout > .sidebar .sidebar-bottom .ema-account-link:hover,body .layout > .sidebar .sidebar-bottom .ema-account-link:focus-visible{color:#d4ef90;text-decoration:underline}
+body .layout > .sidebar .sidebar-bottom form{margin:0}
+body .layout > .sidebar .sidebar-bottom .logout{padding:5px 0}
+.ema-feedback-tab{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:140;writing-mode:vertical-rl;rotate:180deg;border:1px solid #7e9e3b;border-radius:0 9px 9px 0;padding:12px 7px;background:#1f3827;color:#fff;font:600 13px/1.2 Poppins,system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 9px #0002}
+.ema-feedback-tab:hover{background:#324e34}
+.ema-feedback-tab:focus-visible,.ema-account-link:focus-visible{outline:2px solid #9ec415;outline-offset:2px}
+.ema-global-feedback dialog{margin:auto;box-shadow:0 12px 48px #0003}
+.ema-global-feedback dialog button[data-feedback-close]{background:transparent;color:inherit;border:0;font-size:23px;line-height:1;padding:4px 8px}
+.ema-global-feedback dialog select,.ema-global-feedback dialog textarea{border:1px solid #dfe6d7;border-radius:8px;padding:10px;background:#fff;color:#17251a}
+.ema-global-feedback dialog [role=status]{min-height:1.5em;margin:8px 0 0}
+@media(max-width:760px){
+  body .layout > .sidebar .ema-sidebar-work{padding-top:2px}
+  body .layout > .sidebar .ema-sidebar-management .sidebar-bottom{margin-top:8px!important}
+  .ema-feedback-tab{top:43%;font-size:12px;padding:9px 6px}
+  body.ema-appmenu-open .ema-feedback-tab{visibility:hidden}
+}
+@media(max-height:460px){
+  body .layout > .sidebar .ema-sidebar-management{max-height:65%}
+}
