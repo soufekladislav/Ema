@@ -40,7 +40,14 @@
           <small> · Poslední synchronizace: {{ box.last_sync or 'nikdy' }}</small>
         </div>
         <div class="ema-card-actions">
-          <a class="btn" href="{{ url_for('mail_hub', box=box.id) }}">Otevřít</a>
+          {% if scope_org_id and scope_org_id != box.organization_id %}
+          <form method="post" action="{{ url_for('set_firm_scope') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="firm" value="{{ box.organization_id }}">
+            <input type="hidden" name="next" value="{{ url_for('mail_hub', box=box.id) }}">
+            <button type="submit" class="btn">Otevřít a přepnout firmu</button>
+          </form>
+          {% else %}<a class="btn" href="{{ url_for('mail_hub', box=box.id) }}">Otevřít</a>{% endif %}
           {% if box.organization_id in admin_ids %}<a class="btn" href="{{ url_for('edit_mailbox', org_id=box.organization_id, box_id=box.id) }}">Nastavit</a>{% endif %}
         </div>
       </div>
@@ -61,7 +68,7 @@
       <label>IMAP server (TLS 993)<input name="imap_host" required placeholder="imap.example.cz"></label>
       <label>SMTP server<input name="smtp_host" required placeholder="smtp.example.cz"></label>
       <label>Port SMTP<select name="smtp_port"><option value="465">465 – SSL</option><option value="587">587 – STARTTLS</option></select></label>
-      <button class="btn primary" type="submit">Uložit a ověřit schránku</button>
+      <button class="btn primary" type="submit">Uložit a přejít k ověření</button>
     </form>
   </details>
   {% else %}<p class="small muted">Přidat schránku může vlastník nebo administrátor firmy.</p>{% endif %}

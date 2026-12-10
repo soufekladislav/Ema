@@ -260,7 +260,7 @@
     <label>Vlastník schránky / firma<input value="{{ active_org.name }}" readonly></label>
     <small class="muted">Vlastnictví určuje přístup k poště. Obchodní zařazení jednotlivých zpráv je samostatné.</small>
     <label>Nové heslo / aplikační heslo (nepovinné)<input type="password" name="password" autocomplete="new-password" maxlength="512" placeholder="Nechat prázdné = zachovat heslo"></label>
-    <details class="ema-new-inline" open><summary>Technické nastavení IMAP a SMTP</summary>
+    <details class="ema-new-inline"><summary>Technické nastavení IMAP a SMTP</summary>
     <label>Login IMAP<input name="username" required value="{{ box.username }}"></label>
     <label>Login SMTP<input name="smtp_username" value="{{ box.smtp_username or '' }}" placeholder="Pokud se liší od IMAP"></label>
     <label>Server IMAP (TLS 993)<input name="imap_host" required value="{{ box.imap_host }}"></label>
