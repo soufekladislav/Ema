@@ -220,6 +220,71 @@ def _select(client, folder):
     return validity_id, int(info[0]) if info and info[0] is not None else 0
 
 
+def search_uids(client, *criteria):
+    typ,data=client.uid("SEARCH",None,*criteria)
+    if typ!="OK" or not data or not isinstance(data[0],bytes):
+        raise MailError("IMAP server nepotvrdil seznam UID")
+    raw=data[0].split()
+    if any(not x.isdigit() or int(x)<=0 for x in raw):
+        raise MailError("IMAP server vrátil neplatné UID")
+    return {int(x) for x in raw}
+
+def reconcile_index(db,box,folder,validity,visible):
+    """Only retire rows from a successful full UNDELETED search in this UID epoch."""
+    removed=[]
+    for msg in db.scalars(select(MailMessage).where(
+        MailMessage.mailbox_id==box.id,MailMessage.folder_id==folder.id,
+        MailMessage.uidvalidity==validity,MailMessage.moved.is_(False))):
+        if msg.uid not in visible:
+            msg.moved=True
+            removed.append(msg.id)
+    return removed
+
+def update_inbox_counts(client,box,folder,visible):
+    if folder.name!="INBOX":return
+    box.server_message_count=len(visible)
+    try:
+        unseen=search_uids(client,"UNDELETED","UNSEEN")
+        # A concurrent delivery may produce a different set. Don't publish a false exact count.
+        box.server_unread_count=len(unseen) if unseen.issubset(visible) else None
+    except Exception:
+        box.server_unread_count=None
+    box.server_counts_at=now()
+
+def fetch_indexed_headers(db,box,folder,validity,selected,client):
+    """Fetch only requested UIDs. Shared by normal pagination and full IMAP search."""
+    if not selected:return set()
+    typ,response=client.uid("FETCH",",".join(str(uid) for uid in selected),HEADER_REQUEST)
+    if typ!="OK":raise MailError("IMAP server odmítl načtení hlaviček")
+    uid_set=set(selected);saved=set()
+    for item in response or []:
+        if not isinstance(item,tuple) or len(item)<2 or not isinstance(item[0],bytes) or not isinstance(item[1],bytes):continue
+        found=re.search(rb"\bUID\s+(\d+)\b",item[0],re.I)
+        if not found:continue
+        uid=int(found.group(1))
+        if uid not in uid_set or uid in saved:continue
+        msg=parse_metadata([item],uid,box.id,folder.id,validity)
+        if r"\deleted" in (msg.flags or "").lower().split():continue
+        existing=db.scalar(select(MailMessage).where(MailMessage.folder_id==folder.id,
+            MailMessage.uidvalidity==validity,MailMessage.uid==uid))
+        if existing:
+            existing.flags=msg.flags
+            existing.moved=False
+        else:
+            prior=None
+            if msg.message_id:
+                rows=db.scalars(select(MailMessage).where(MailMessage.mailbox_id==box.id,
+                    MailMessage.folder_id!=folder.id,MailMessage.message_id==msg.message_id,
+                    MailMessage.moved.is_(True)).limit(2)).all()
+                if len(rows)==1:prior=rows[0]
+            if prior:
+                prior.folder_id,prior.uidvalidity,prior.uid=folder.id,validity,uid
+                prior.moved,prior.flags=False,msg.flags
+            else:db.add(msg)
+        saved.add(uid)
+    db.flush()
+    return saved
+
 def fetch_folder_page(db, box, key, folder, *, before_uid=None, limit=PAGE_SIZE):
     """Fetch exactly one bounded page of headers; cursor is the remote UID, not SQL offset."""
     if folder.mailbox_id != box.id:
@@ -240,69 +305,30 @@ def fetch_folder_page(db, box, key, folder, *, before_uid=None, limit=PAGE_SIZE)
                 pass
         stage = "SELECT"
         validity, total = _select(client, folder)
-        if folder.name == "INBOX":
-            box.server_message_count = total
         if folder.uidvalidity != validity:
-            folder.uidvalidity = validity
-            folder.last_uid = 0
-        stage = "SEARCH"
-        typ, data = client.uid("SEARCH", None, "UNDELETED")
-        if typ != "OK" or not data:
-            raise MailError("IMAP server odmítl vyhledání UID")
-        numbers = [int(raw) for raw in (data[0] or b"").split() if raw.isdigit()]
-        numbers.sort()
-        eligible = [uid for uid in numbers if before_uid is None or uid < before_uid]
-        selected = eligible[-limit:]
-        has_more = len(eligible) > len(selected)
-        cursor = min(selected) if selected else None
+            folder.uidvalidity=validity
+            folder.last_uid=0
+        stage="SEARCH"
+        visible=search_uids(client,"UNDELETED")
+        removed_ids=reconcile_index(db,box,folder,validity,visible)
+        update_inbox_counts(client,box,folder,visible)
+        eligible=sorted(uid for uid in visible if before_uid is None or uid<before_uid)
+        selected=eligible[-limit:]
+        has_more=len(eligible)>len(selected)
+        cursor=min(selected) if selected else None
+        stage="FETCH"
+        saved=fetch_indexed_headers(db,box,folder,validity,selected,client)
         if selected:
-            stage = "FETCH"
-            typ, response = client.uid("FETCH", ",".join(str(uid) for uid in selected), HEADER_REQUEST)
-            if typ != "OK":
-                raise MailError("IMAP server odmítl načtení hlaviček")
-            uid_set = set(selected)
-            saved_uids = set()
-            for item in response or []:
-                if not isinstance(item, tuple) or len(item) < 2:
-                    continue
-                head = item[0] if isinstance(item[0], bytes) else b""
-                found = re.search(rb"\bUID\s+(\d+)\b", head, re.I)
-                if not found:
-                    continue
-                uid = int(found.group(1))
-                if uid not in uid_set:
-                    continue
-                msg = parse_metadata([item], uid, box.id, folder.id, validity)
-                existing = db.scalar(select(MailMessage).where(
-                    MailMessage.folder_id == folder.id,
-                    MailMessage.uidvalidity == validity, MailMessage.uid == uid))
-                if existing:
-                    existing.flags = msg.flags
-                    existing.moved = False
-                else:
-                    # Keep project/client links after an IMAP MOVE by matching a
-                    # single moved record from the same mailbox and Message-ID.
-                    prior = None
-                    if msg.message_id:
-                        rows = db.scalars(select(MailMessage).where(
-                            MailMessage.mailbox_id == box.id,
-                            MailMessage.message_id == msg.message_id,
-                            MailMessage.moved.is_(True)).limit(2)).all()
-                        if len(rows) == 1:
-                            prior = rows[0]
-                    if prior:
-                        prior.folder_id, prior.uidvalidity, prior.uid = folder.id, validity, uid
-                        prior.moved, prior.flags = False, msg.flags
-                    else:
-                        db.add(msg)
-                saved_uids.add(uid)
-            # A message can disappear between SEARCH and FETCH; no extra UID fetch.
-            folder.last_uid = max(folder.last_uid, max(selected))
+            folder.last_uid=max(folder.last_uid,max(selected))
+        if set(selected)!=saved:
+            raise MailError("IMAP změnil seznam zpráv během načítání. Obnov složku.")
         stage = "DATABASE"
         box.status, box.sync_error, box.last_sync = "ok", "", now()
         db.commit()
         return {"uids": selected, "has_more": has_more, "cursor": cursor,
-                "uidvalidity": validity, "server_total": total}
+                "uidvalidity": validity, "server_total": len(visible),
+                "server_unread": box.server_unread_count if folder.name=="INBOX" else None,
+                "removed_ids":removed_ids}
     except Exception as ex:
         db.rollback()
         message = (str(ex) if isinstance(ex, MailError) else
@@ -541,6 +567,11 @@ def move_message(db, box, key, msg, action, *, target_folder_id=None):
         typ, _ = client.select(quote_mailbox_name(src.name), readonly=False)
         if typ != "OK":
             raise MailError("Server neumožňuje zápis do zdrojové složky")
+        current=client.response("UIDVALIDITY")[1]
+        if not current or int(current[0])!=msg.uidvalidity:
+            raise MailError("UIDVALIDITY se změnilo. Obnov složku.")
+        if msg.uid not in search_uids(client,"UNDELETED"):
+            raise MailError("Zpráva už není ve zdrojové složce. Obnov přehled.")
         db.info["ema_move_mode"] = _uid_move_or_soft_delete(
             client, str(msg.uid), target,
             known_deleted_uids=_previously_moved_uids(db, box, src))
@@ -548,6 +579,8 @@ def move_message(db, box, key, msg, action, *, target_folder_id=None):
         # original row for
         # future UID reconciliation and its linked project, client and user flag.
         msg.moved = True
+        if src.name=="INBOX":
+            box.server_counts_at=None
         db.commit()
         return target
     except Exception as ex:
@@ -629,12 +662,20 @@ def move_many_messages(db, box, key, messages, action, *, target_folder_id=None)
         status, _ = client.select(quote_mailbox_name(src.name), readonly=False)
         if status != "OK":
             raise MailError("IMAP server neumožňuje zápis do zdrojové složky")
-        uids = ",".join(str(uid) for uid in sorted({m.uid for m in messages}))
+        current=client.response("UIDVALIDITY")[1]
+        if not current or int(current[0])!=src.uidvalidity:
+            raise MailError("UIDVALIDITY se změnilo. Obnov složku.")
+        requested={m.uid for m in messages}
+        if not requested.issubset(search_uids(client,"UNDELETED")):
+            raise MailError("Některé zprávy už nejsou ve zdrojové složce. Obnov přehled.")
+        uids = ",".join(str(uid) for uid in sorted(requested))
         db.info["ema_move_mode"] = _uid_move_or_soft_delete(
             client, uids, target,
             known_deleted_uids=_previously_moved_uids(db, box, src))
         for m in messages:
             m.moved = True
+        if src.name=="INBOX":
+            box.server_counts_at=None
         db.commit()
         return target
     except Exception as ex:
