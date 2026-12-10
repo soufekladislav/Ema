@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}{{ {'mail':'E-maily','projects':'Projekty','project':'Detail projektu','database':'Databáze klientů','tasks':'Úkoly','account':'Nastavení účtu'}.get(section, 'EMA') }} • Ema{% endblock %}
 {% block content %}
-{% if section not in ('mail', 'compose') %}<div class="ema-hub-head">
+{% if section not in ('mail', 'compose', 'mail-accounts') %}<div class="ema-hub-head">
   {% if section == 'projects' %}
     <span class="eyebrow">PROJEKTY</span><h1>Moje projekty</h1>
     <p>Všechny dostupné projekty bez ohledu na firmu. Projekt určuje kontext chatu, komunikace a obchodních úkolů.</p>
@@ -24,7 +24,55 @@
   {% endif %}
 </div>{% endif %}
 
-{% if section == 'account' %}
+{% if section == 'mail-accounts' %}
+  <div class="page-head"><div><h1>Nastavení e-mailů</h1><p>Všechny dostupné schránky bez ohledu na filtr firmy.</p></div><a class="btn" href="{{ url_for('mail_hub') }}">Zpět do pošty</a></div>
+  <div class="card panel">
+    <div class="ema-card-head"><h3>Moje schránky</h3><span class="status">{{ account_mailboxes|length }} schránek</span></div>
+    {% for box in account_mailboxes %}
+      {% set check = checks.get(box.id) %}
+      <div class="list-row ema-account-mailbox-row">
+        <div><strong>{{ box.label }}</strong><br><small>{{ box.address }} · Vlastník: {{ org_names[box.organization_id] }}</small><br>
+          {% if box.id in credential_ok and not credential_ok[box.id] %}<span class="ema-sync-error">Heslo nelze rozšifrovat – obnov heslo.</span>
+          {% elif box.status == 'error' %}<span class="ema-sync-error">Chyba synchronizace</span>
+          {% elif check and check.imap_ok and check.smtp_ok %}<span class="status">IMAP + SMTP ověřeny {{ check.checked_at.strftime('%d.%m.%Y %H:%M') }}</span>
+          {% elif check %}<span class="ema-sync-error">IMAP {{ 'OK' if check.imap_ok else 'chyba' }} · SMTP {{ 'OK' if check.smtp_ok else 'chyba' }}</span>
+          {% else %}<span class="status">Připojení neověřeno</span>{% endif %}
+          <small> · Poslední synchronizace: {{ box.last_sync or 'nikdy' }}</small>
+        </div>
+        <div class="ema-card-actions">
+          {% if scope_org_id and scope_org_id != box.organization_id %}
+          <form method="post" action="{{ url_for('set_firm_scope') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="firm" value="{{ box.organization_id }}">
+            <input type="hidden" name="next" value="{{ url_for('mail_hub', box=box.id) }}">
+            <button type="submit" class="btn">Otevřít a přepnout firmu</button>
+          </form>
+          {% else %}<a class="btn" href="{{ url_for('mail_hub', box=box.id) }}">Otevřít</a>{% endif %}
+          {% if box.organization_id in admin_ids %}<a class="btn" href="{{ url_for('edit_mailbox', org_id=box.organization_id, box_id=box.id) }}">Nastavit</a>{% endif %}
+        </div>
+      </div>
+    {% else %}<p>Zatím žádné dostupné schránky.</p>{% endfor %}
+  </div>
+  {% if admin_orgs %}
+  <details class="card panel ema-new-inline"><summary>+ Připojit schránku</summary>
+    <p class="small muted">Vlastník schránky určuje přístup k poště, nikoli obchodní zařazení jednotlivých zpráv. Gmail zatím vyžaduje aplikační heslo; Google OAuth není dostupný.</p>
+    <form class="formstack" method="post" action="{{ url_for('mail_accounts') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Vlastník schránky / firma<select name="organization_id" required>{% for o in admin_orgs %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></label>
+      <label>Označení schránky<input name="label" required maxlength="120"></label>
+      <label>E-mailová adresa<input type="email" name="address" required maxlength="190"></label>
+      <label>Heslo / aplikační heslo<input name="password" type="password" required autocomplete="new-password" maxlength="512"></label>
+      <h4>Poštovní server</h4>
+      <label>Login IMAP (pokud se liší od adresy)<input name="username" maxlength="190"></label>
+      <label>Login SMTP (pokud se liší)<input name="smtp_username" maxlength="190"></label>
+      <label>IMAP server (TLS 993)<input name="imap_host" required placeholder="imap.example.cz"></label>
+      <label>SMTP server<input name="smtp_host" required placeholder="smtp.example.cz"></label>
+      <label>Port SMTP<select name="smtp_port"><option value="465">465 – SSL</option><option value="587">587 – STARTTLS</option></select></label>
+      <button class="btn primary" type="submit">Uložit a přejít k ověření</button>
+    </form>
+  </details>
+  {% else %}<p class="small muted">Přidat schránku může vlastník nebo administrátor firmy.</p>{% endif %}
+{% elif section == 'account' %}
   <div class="card panel ema-my-profile" id="ema-my-profile">
     <div class="ema-card-head"><h3>Můj profil</h3><span class="status">{{ me.email }}</span></div>
     <p class="small muted">Přihlašovací e-mail zůstává stejný. Zobrazované jméno se používá v aplikaci.</p>
@@ -61,7 +109,7 @@
     <div class="card panel">
       <div class="ema-card-head"><div><span class="eyebrow">FIREMNÍ DATA</span><h3>{{ o.name }}</h3></div><span class="status">Připojeno</span></div>
       <p class="small muted">Klienti, přístupy, poštovní účty, fakturační identita a projekty firmy.</p>
-      <div class="ema-card-actions"><a class="btn" href="{{ url_for('settings', org_id=o.id) }}">Správa firmy a e-mailů</a><a class="btn" href="{{ url_for('clients', org_id=o.id) }}">Klienti firmy</a></div>
+      <div class="ema-card-actions"><a class="btn" href="{{ url_for('settings', org_id=o.id) }}">Správa firmy</a><a class="btn" href="{{ url_for('clients', org_id=o.id) }}">Klienti firmy</a></div>
       {% set ns = namespace(count=0) %}{% for p in all_projects if p.organization_id == o.id %}{% set ns.count = ns.count + 1 %}{% endfor %}
       <p class="small muted">Počet projektů: {{ ns.count }}</p>
     </div>
@@ -70,19 +118,7 @@
     {% endfor %}
   </div>
   {% if eligible_orgs %}<a class="btn primary" href="{{ url_for('project_hub') }}">Přejít k projektům</a>{% endif %}
-  <div class="card panel ema-account-mailboxes">
-    <div class="ema-card-head"><h3>Poštovní účty</h3><span class="status">{{ account_mailboxes|length }} schránek</span></div>
-    <p class="small muted">Nastavení přístupu, IMAP/SMTP a případné nové heslo schránky. Hesla se nikdy nezobrazují.</p>
-    {% for box in account_mailboxes %}
-      <div class="list-row ema-account-mailbox-row">
-        <div><strong>{{ box.label }}</strong><br><small>{{ box.address }} · {{ eligible_orgs|selectattr('id','equalto',box.organization_id)|map(attribute='name')|first|default('') }}</small></div>
-        <div class="ema-card-actions">
-          <a class="btn" href="{{ url_for('mail_hub', box=box.id) }}">Otevřít poštu</a>
-          {% if box.id in editable_mailbox_ids %}<a class="btn" href="{{ url_for('edit_mailbox', org_id=box.organization_id, box_id=box.id) }}">Upravit nastavení</a>{% endif %}
-        </div>
-      </div>
-    {% else %}<p>Zatím žádné připojené schránky.</p>{% endfor %}
-  </div>
+  <div class="card panel"><div class="ema-card-head"><h3>Poštovní účty</h3><a class="btn" href="{{ url_for('mail_accounts') }}">Nastavení e-mailů</a></div><p>{{ account_mailboxes|length }} dostupných schránek · Samostatná správa připojení a podpisů.</p></div>
 {% elif section == 'projects' %}
   {% if eligible_orgs %}
   <details class="card panel ema-new-inline"><summary>+ Nový projekt</summary>
@@ -227,7 +263,7 @@
         </button>
       </form>
       {% endif %}
-      <a class="ema-toolbar-button" href="{{ url_for('account_hub') }}" title="Nastavení schránek">⚙</a>
+      <a class="ema-toolbar-button" href="{{ url_for('mail_accounts') }}" title="Nastavení schránek" aria-label="Nastavení schránek">⚙</a>
     </div>
     <div class="ema-mail-hub" data-user-id="{{ me.id }}">
       <aside class="ema-mail-hub-sidebar" id="ema-mail-folder-pane" aria-label="Schránky a složky">

@@ -61,7 +61,7 @@
     <span class="label">PRACOVNÍ PROSTŘEDÍ</span>
     <nav class="main-nav ema-fixed-nav" aria-label="Pracovní menu">
       <a class="{{ 'active' if request.endpoint in ['home'] else '' }}" href="{{ url_for('home') }}">◉ &nbsp; Nástěnka</a>
-      <a class="{{ 'active' if request.endpoint in ['mail_hub','mail_detail','mail'] else '' }}" href="{{ url_for('mail_hub') }}">✉ &nbsp; E-maily</a>
+      <a class="{{ 'active' if request.endpoint in ['mail_hub','mail_detail','mail','mail_accounts','edit_mailbox','compose_mail'] else '' }}" href="{{ url_for('mail_hub') }}">✉ &nbsp; E-maily</a>
       <a class="{{ 'active' if request.endpoint in ['project_hub','project_detail','project_chat'] else '' }}" href="{{ url_for('project_hub') }}">▥ &nbsp; Projekty</a>
       <a class="{{ 'active' if request.endpoint in ['database_hub','clients'] else '' }}" href="{{ url_for('database_hub') }}">♧ &nbsp; Databáze / CRM</a>
       <a class="{{ 'active' if request.endpoint in ['task_hub','tasks'] else '' }}" href="{{ url_for('task_hub') }}">✓ &nbsp; Úkoly / Plánovač</a>

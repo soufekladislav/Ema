@@ -241,7 +241,7 @@
 <button class="btn primary">Uložit vazbu</button></form>
 <p class="small muted">Vazba na projekt neuděluje přístup k samotné poštovní schránce.</p></div>
 {% elif section == 'mailbox-edit' %}
-<div class="page-head"><div><span class="eyebrow">NASTAVENÍ SCHRÁNKY</span><h1>Upravit {{ box.label }}</h1><p>{{ box.address }} · {{ active_org.name }}</p></div><a class="btn" href="{{ url_for('settings', org_id=active_org.id) }}">Zpět</a></div>
+<div class="page-head"><div><span class="eyebrow">NASTAVENÍ SCHRÁNKY</span><h1>Upravit {{ box.label }}</h1><p>{{ box.address }} · {{ active_org.name }}</p></div><a class="btn" href="{{ url_for('mail_accounts') }}">Všechny schránky</a></div>
 <div class="ema-mailbox-edit-layout">
 <div class="card panel ema-mailbox-edit-card">
   {% if box.imap_host|lower == 'imap.gmail.com' %}
@@ -257,12 +257,17 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>Označení schránky<input name="label" maxlength="120" required value="{{ box.label }}"></label>
     <label>E-mailová adresa<input name="address" type="email" required value="{{ box.address }}"></label>
+    <label>Vlastník schránky / firma<input value="{{ active_org.name }}" readonly></label>
+    <small class="muted">Vlastnictví určuje přístup k poště. Obchodní zařazení jednotlivých zpráv je samostatné.</small>
+    <label>Nové heslo / aplikační heslo (nepovinné)<input type="password" name="password" autocomplete="new-password" maxlength="512" placeholder="Nechat prázdné = zachovat heslo"></label>
+    <details class="ema-new-inline"><summary>Technické nastavení IMAP a SMTP</summary>
     <label>Login IMAP<input name="username" required value="{{ box.username }}"></label>
     <label>Login SMTP<input name="smtp_username" value="{{ box.smtp_username or '' }}" placeholder="Pokud se liší od IMAP"></label>
     <label>Server IMAP (TLS 993)<input name="imap_host" required value="{{ box.imap_host }}"></label>
     <label>Server SMTP<input name="smtp_host" required value="{{ box.smtp_host }}"></label>
     <label>Port SMTP<select name="smtp_port"><option value="465" {{ 'selected' if box.smtp_port == 465 else '' }}>465 – SSL</option><option value="587" {{ 'selected' if box.smtp_port == 587 else '' }}>587 – STARTTLS</option></select></label>
-    <label>Nové heslo / aplikační heslo (nepovinné)<input type="password" name="password" autocomplete="new-password" maxlength="512" placeholder="Nechat prázdné = zachovat heslo"></label>
+    </details>
+    <details class="ema-new-inline"><summary>E-mailový podpis</summary>
     <label>E-mailový podpis (prostý text nebo jednoduché bezpečné HTML)
       <textarea name="signature_html" rows="9" maxlength="12000"
         placeholder="S pozdravem,&#10;Jméno · společnost&#10;www.example.cz">{{ box.signature_html or '' }}</textarea>
@@ -275,6 +280,7 @@
         <div>{{ signature_preview|safe }}</div>
       </div>
     {% endif %}
+    </details>
     <button class="btn primary" type="submit">Uložit změny</button>
   </form>
   <p class="small muted">Po importu zpráv nelze měnit identitu schránky (adresu, IMAP server a login), aby nedošlo ke smíchání údajů ze dvou různých schránek. Změnu poskytovatele vyřešíme samostatnou migrací.</p>
@@ -282,17 +288,19 @@
 <aside class="card panel ema-mailbox-connection-panel">
   <h3>Stav poštovní schránky</h3>
   <p class="small muted">Ověření skutečného spojení nezávisle pro IMAP a SMTP. Není odeslána žádná testovací zpráva.</p>
+  {% if not credential_ok %}<p class="notice" role="alert">Uložené heslo nelze rozšifrovat nebo chybí. Zadej platné heslo a ulož změny.</p>{% endif %}
   {% if not connection_ready %}
   <p class="notice" role="status">Evidence IMAP/SMTP ještě není připravená v databázi.
     Správce musí jednorázově spustit <code>flask --app 'ema.web:create_app' upgrade-db</code>.
     Poštovní nastavení zůstává přístupné, kontrola spojení se zatím nespouští.</p>
   {% elif connection_check %}
-  <div class="ema-mail-connection-result {{ 'success' if connection_check.imap_ok else 'error' }}">
-    <strong>IMAP · {{ 'Ověřeno' if connection_check.imap_ok else 'Chyba' }}</strong>
+  {% if not credential_ok or box.status == 'error' %}<p class="small muted">Historický výsledek – aktuální funkčnost nepotvrzena.</p>{% endif %}
+  <div class="ema-mail-connection-result {{ 'success' if connection_check.imap_ok and credential_ok and box.status != 'error' else 'error' }}">
+    <strong>IMAP · {{ 'Ověřeno' if connection_check.imap_ok and credential_ok and box.status != 'error' else ('Historický výsledek' if connection_check.imap_ok else 'Chyba') }}</strong>
     <small>{{ connection_check.imap_detail }}</small>
   </div>
-  <div class="ema-mail-connection-result {{ 'success' if connection_check.smtp_ok else 'error' }}">
-    <strong>SMTP · {{ 'Ověřeno' if connection_check.smtp_ok else 'Chyba' }}</strong>
+  <div class="ema-mail-connection-result {{ 'success' if connection_check.smtp_ok and credential_ok and box.status != 'error' else 'error' }}">
+    <strong>SMTP · {{ 'Ověřeno' if connection_check.smtp_ok and credential_ok and box.status != 'error' else ('Historický výsledek' if connection_check.smtp_ok else 'Chyba') }}</strong>
     <small>{{ connection_check.smtp_detail }}</small>
   </div>
   <p class="small muted">Poslední kontrola {{ connection_check.checked_at.strftime('%d.%m.%Y %H:%M') }}.
@@ -314,8 +322,7 @@
 {% elif section == 'settings' %}
 <div class="page-head"><div><span class="eyebrow">Organizace</span><h1>Nastavení firmy</h1><p>Přístupy k firmě, projektům a schránkám jsou oddělené.</p></div></div>
 {% if is_admin %}<div class="grid two-col"><div class="card panel"><h3>Přidat existujícího uživatele k firmě</h3><form class="formstack" method="post" action="{{ url_for('add_member', org_id=active_org.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>E-mail<input type="email" name="email" required></label><label>Role<select name="role"><option value="member">Člen firmy</option><option value="admin">Administrátor firmy</option></select></label><button class="btn">Přidat / změnit</button></form><h4>Aktuální členové</h4>{% for membership, user in members %}<div class="list-row">{{ user.email }} <span class="status">{{ membership.role }}</span></div>{% endfor %}</div>
-<div class="card panel"><h3>Připojit poštovní schránku</h3><p class="small muted">Heslo/token se ukládá výhradně šifrovaně (Fernet). Poštovní server musí mít platný TLS certifikát.</p><form class="formstack" method="post" action="{{ url_for('add_mailbox', org_id=active_org.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Označení schránky<input name="label" required maxlength="120" placeholder="Obchod / info@..."></label><label>E-mail<input type="email" name="address" required></label><label>Login IMAP<input name="username" required></label><label>Login SMTP (pokud se liší)<input name="smtp_username" placeholder="Jinak použijeme IMAP login"></label><label>IMAP server (TLS 993)<input name="imap_host" required placeholder="imap.example.cz"></label><label>SMTP server<input name="smtp_host" required placeholder="smtp.example.cz"></label><label>SMTP port<select name="smtp_port"><option value="465">465 – SSL</option><option value="587">587 – STARTTLS</option></select></label><label>Heslo / aplikační heslo<input name="password" type="password" required autocomplete="new-password"></label><button class="btn primary">Uložit schránku</button></form></div></div>
-<div class="card panel"><h3>Připojené schránky</h3>{% for b in boxes %}<div class="list-row"><span><strong>{{ b.label }}</strong> · {{ b.address }}</span><div class="ema-card-actions"><span class="status">{{ b.status }}</span><a class="btn" href="{{ url_for('edit_mailbox', org_id=active_org.id, box_id=b.id) }}">Upravit</a><a class="btn" href="{{ url_for('mail_hub', box=b.id) }}">Otevřít</a></div></div>{% else %}<p class="muted">Zatím žádné schránky</p>{% endfor %}</div>{% else %}<div class="card panel">Nemáte oprávnění měnit firemní účty a schránky.</div>{% endif %}
+<div class="card panel"><h3>Poštovní schránky</h3><p>Správa připojení, hesel a podpisů je v samostatném nastavení e-mailů.</p><a class="btn" href="{{ url_for('mail_accounts') }}">Nastavení e-mailů</a></div></div>{% else %}<div class="card panel">Nemáte oprávnění měnit firemní účty.</div>{% endif %}
 {% elif section == 'superadmin' %}
 <div class="ema-ops" id="ema-ops-console">
   <div class="page-head ema-ops-heading">
