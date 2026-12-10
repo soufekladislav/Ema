@@ -308,7 +308,8 @@ def test_mailbox_order_visibility_and_imap_flags(web_client, monkeypatch):
     assert page.status_code == 200
     assert b"Unread mail" in page.data
     assert b"Already read" in page.data
-    assert b"1</strong> nep" in page.data
+    assert "Počty IMAP neověřeny".encode() in page.data
+    assert "2 načteno".encode() in page.data
     assert b'ema-mail-message-row is-unread' in page.data
     assert b'ema-mail-message-row is-read' in page.data
 
@@ -332,6 +333,7 @@ def test_mailbox_order_visibility_and_imap_flags(web_client, monkeypatch):
     assert b"Unread mail" in client.get("/mail").data
 
     def fake_server_flags(db, box, key, messages, action):
+        from ema.models import now
         for msg in messages:
             flags = set((msg.flags or "").split())
             flag = r"\Seen" if action in ("read","unread") else r"\Flagged"
@@ -340,6 +342,9 @@ def test_mailbox_order_visibility_and_imap_flags(web_client, monkeypatch):
             else:
                 flags.discard(flag)
             msg.flags = " ".join(sorted(flags))
+        box.server_message_count = 125
+        box.server_unread_count = 0 if action == "read" else 1
+        box.server_counts_at = now()
         db.commit()
         return len(messages)
     monkeypatch.setattr("ema.web.set_server_flags", fake_server_flags)
@@ -347,9 +352,9 @@ def test_mailbox_order_visibility_and_imap_flags(web_client, monkeypatch):
     client.post(f"/mail/{mid1}/state", data={"csrf_token": csrf(client), "action": "read"})
     page = client.get(f"/mail?box={id1}")
     assert "★".encode() in page.data
-    assert b"0</strong> nep" in page.data
+    assert "0 nepřečtených · 125 celkem".encode() in page.data
     client.post(f"/mail/{mid2}/state", data={"csrf_token": csrf(client), "action": "unread"})
-    assert b"1</strong> nep" in client.get("/mail").data
+    assert "1 nepřečtených · 125 celkem".encode() in client.get("/mail").data
     with Session(client.application.extensions["ema_engine"]) as db:
         msg = db.get(MailMessage, mid1)
         assert r"\Seen" in msg.flags and r"\Flagged" in msg.flags
