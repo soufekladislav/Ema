@@ -25,9 +25,9 @@ jobs:
       - run: python scripts/package-feedback-release.py
       - uses: actions/upload-artifact@v4
         with:
-          name: ema-fresh-feedback-v1
+          name: ema-fresh-feedback-v11
           path: |
-            download/ema-fresh-feedback-v1.zip
+            download/ema-fresh-feedback-v1.1.zip
             download/manifest.json
           if-no-files-found: error
   publish:
@@ -42,7 +42,7 @@ jobs:
           ref: ${{ github.sha }}
       - uses: actions/download-artifact@v4
         with:
-          name: ema-fresh-feedback-v1
+          name: ema-fresh-feedback-v11
           path: download
       - run: |
           set -eu
@@ -50,7 +50,7 @@ jobs:
           test "$(git rev-parse origin/main)" = "$(git rev-parse HEAD)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f download/ema-fresh-feedback-v1.zip download/manifest.json
+          git add -f download/ema-fresh-feedback-v1.1.zip download/manifest.json
           if ! git diff --cached --quiet; then
             git commit -m "Publish verified EMA Fresh Feedback overlay [skip ci]"
             git push origin HEAD:main
