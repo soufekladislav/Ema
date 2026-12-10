@@ -294,6 +294,29 @@ def fetch_message_mime(box, row, key, *, folder_name="INBOX", max_bytes=MAX_MAIL
         current = client.response("UIDVALIDITY")[1]
         if not current or int(current[0]) != row.uidvalidity:
             raise MailError("UID zprávy se na serveru změnilo. Nejdříve obnovte složku.")
+        # A small-message compatibility fallback for servers with broken partial FETCH.
+        # Refresh the advertised size first; never request a full large message.
+        def full_small_message():
+            status, data = client.uid("FETCH", str(row.uid), "(UID RFC822.SIZE)")
+            if status != "OK":
+                raise MailError("IMAP server nepotvrdil velikost zprávy")
+            headers = b" ".join(v for v in (data or []) if isinstance(v, bytes))
+            size = re.search(rb"\\bRFC822.SIZE (\\d+)\\b", headers, re.I)
+            uid = re.search(rb"\\bUID (\\d+)\\b", headers, re.I)
+            if not size or not uid or int(uid.group(1)) != row.uid:
+                raise MailError("IMAP server nepotvrdil identitu zprávy")
+            n=int(size.group(1))
+            if not 0<n<=min(max_bytes,2*1024*1024):
+                raise MailError("IMAP server vrátil neúplný obsah zprávy; plné načtení není bezpečné")
+            status, data=client.uid("FETCH",str(row.uid),"(UID BODY.PEEK[])")
+            parts=[x for x in (data or []) if isinstance(x,tuple) and len(x)>1 and isinstance(x[0],bytes) and isinstance(x[1],bytes)]
+            if status!="OK" or len(parts)!=1:
+                raise MailError("IMAP server vrátil neúplný obsah zprávy")
+            prefix, raw=parts[0]
+            match=re.search(rb"\\bUID (\\d+)\\b",prefix,re.I)
+            if not match or int(match.group(1))!=row.uid or len(raw)!=n:
+                raise MailError("IMAP server nepotvrdil celý obsah zprávy")
+            return raw
         payload = bytearray()
         offset = 0
         while offset < max_bytes:
@@ -305,21 +328,21 @@ def fetch_message_mime(box, row, key, *, folder_name="INBOX", max_bytes=MAX_MAIL
             parts = [item for item in response or [] if isinstance(item, tuple)
                      and len(item) > 1 and isinstance(item[1], bytes)]
             if len(parts) != 1:
-                raise MailError("IMAP server vrátil neúplný obsah zprávy")
+                return full_small_message()
             prefix, chunk = parts[0]
             match = re.search(rb"\bUID\s+(\d+)\b", prefix if isinstance(prefix, bytes) else b"", re.I)
             if match and int(match.group(1)) != row.uid:
                 raise MailError("IMAP odpověď se netýká vybrané zprávy")
             if not chunk or len(chunk) > length:
-                raise MailError("IMAP server nevrátil očekávaný rozsah zprávy")
+                return full_small_message()
             payload.extend(chunk)
             offset += len(chunk)
             if len(chunk) < length:
                 break
             if row.size_bytes and offset >= row.size_bytes:
                 break
-        if row.size_bytes and len(payload) < row.size_bytes:
-            raise MailError("IMAP nevrátil celou zprávu. Přílohy nebyly zpřístupněny.")
+        if row.size_bytes and len(payload) != row.size_bytes:
+            return full_small_message()
         if len(payload) >= max_bytes and (not row.size_bytes or row.size_bytes > len(payload)):
             raise MailError("Zpráva překračuje bezpečný limit 30 MB")
         return bytes(payload)

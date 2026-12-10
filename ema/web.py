@@ -40,6 +40,7 @@ from .models import (
 )
 from .security import Forbidden, mailbox_access, organization_access, project_access
 from . import fresh_integration, google_mail
+from .mail_search import header_match, search_body
 
 STAGES = ("lead", "qualified", "proposal", "negotiation", "won", "lost")
 PROJ_STATES = ("planning", "active", "paused", "completed")
@@ -578,7 +579,28 @@ def create_app(test_config=None):
                 MailMessage.uidvalidity == MailFolder.uidvalidity,
                 MailMessage.moved.is_(False),
             ).order_by(MailMessage.sent_at.is_(None), MailMessage.sent_at.desc(), MailMessage.id.desc())
-        messages = g.db.scalars(query.limit(PAGE_SIZE + 1)).all()
+        search_q = request.args.get("q","").strip()
+        if len(search_q)>160 or any(ord(c)<32 or ord(c)==127 for c in search_q):
+            abort(400)
+        search_warnings, search_count = [], 0
+        search_page = request.args.get("page",1,type=int)
+        if search_page < 1 or search_page > 10000:
+            abort(400)
+        if len(search_q)>=2:
+            search_boxes = [selected] if selected else [b for b in boxes if b.id not in prefs or prefs[b.id].included]
+            clauses, search_warnings = search_body(g.db, search_boxes, app.config["MAIL_ENCRYPTION_KEY"], search_q)
+            conditions = (MailMessage.mailbox_id.in_([b.id for b in search_boxes]),
+                          MailFolder.mailbox_id == MailMessage.mailbox_id,
+                          MailMessage.uidvalidity == MailFolder.uidvalidity,
+                          MailMessage.moved.is_(False),
+                          or_(header_match(search_q), *clauses))
+            query = select(MailMessage).join(MailFolder,MailMessage.folder_id==MailFolder.id).where(*conditions).order_by(
+                MailMessage.sent_at.is_(None),MailMessage.sent_at.desc(),MailMessage.id.desc())
+            search_count=g.db.scalar(select(func.count(MailMessage.id)).join(MailFolder,MailMessage.folder_id==MailFolder.id).where(*conditions)) or 0
+            messages=g.db.scalars(query.offset((search_page-1)*PAGE_SIZE).limit(PAGE_SIZE+1)).all()
+        else:
+            search_q=""
+            messages = g.db.scalars(query.limit(PAGE_SIZE + 1)).all()
         initial_has_more = len(messages) > PAGE_SIZE
         messages = messages[:PAGE_SIZE]
         syncable_ids = set()
@@ -596,7 +618,8 @@ def create_app(test_config=None):
             view_prefs=prefs, indexed_counts=mailbox_counts(g.db, g.user.id, boxes),
             mail_state=mail_rows_state(g.db, g.user.id, messages),
             combined_count=len([b for b in boxes if b.id not in prefs or prefs[b.id].included]),
-            initial_has_more=initial_has_more,
+            initial_has_more=initial_has_more, search_q=search_q, search_page=search_page,
+            search_count=search_count, search_warnings=search_warnings,
             initial_cursor=min((m.uid for m in messages), default=None),
             can_move_ids=syncable_ids,
             is_trash_folder=bool(selected and selected_folder and
@@ -606,7 +629,7 @@ def create_app(test_config=None):
     @app.post("/mail/search")
     @login_required
     def mail_search():
-        """Search indexed sender headers independently of the visible page."""
+        """Fast suggestions from indexed sender, recipient and subject headers."""
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict) or not isinstance(payload.get("q", ""), str):
             abort(400)
@@ -632,7 +655,7 @@ def create_app(test_config=None):
                         MailFolder.mailbox_id == MailMessage.mailbox_id,
                         MailMessage.uidvalidity == MailFolder.uidvalidity,
                         MailMessage.moved.is_(False),
-                        func.lower(MailMessage.sender).contains(q.lower(), autoescape=True))
+                        header_match(q))
                  .order_by(MailMessage.sent_at.is_(None), MailMessage.sent_at.desc(),
                            MailMessage.id.desc()).limit(31))
         rows = g.db.execute(query).all()
@@ -1160,8 +1183,9 @@ def create_app(test_config=None):
             detail += (" Originály mohou zůstat označené \Deleted na serveru: "
                        + ", ".join(pending_cleanup[:3]))
         flash(f"Server potvrdil {done} změn, {failed} nepotvrzeno." + detail,
-              "success" if not failed and not pending_cleanup else "error")
-        return redirect(url_for("mail_hub"))
+              "error" if failed else "warning" if pending_cleanup else "success")
+        q = field("search_q",160)
+        return redirect(url_for("mail_hub",q=q,box=positive_id("search_box")) if q else url_for("mail_hub"))
 
     @app.get("/mail/compose")
     @login_required

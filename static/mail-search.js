@@ -1,53 +1,52 @@
+/* Fresh Search Filter v1.0.0 – reusable progressive enhancement. */
 (() => {
   "use strict";
-  const root = document.getElementById("ema-mail-search");
-  if (!root) return;
-  const input = root.querySelector("input"), panel = root.querySelector(".ema-mail-search-results");
-  const status = root.querySelector(".ema-mail-search-status"), items = root.querySelector(".ema-mail-search-items");
-  let timer, controller, revision = 0;
-  function cancel() { clearTimeout(timer); controller?.abort(); revision++; }
-  function show(visible) { panel.hidden = !visible; input.setAttribute("aria-expanded", String(visible)); }
-  function schedule() {
-    cancel(); items.replaceChildren();
-    const q = input.value.trim();
-    if (q.length < 2) { show(false); return; }
-    show(true); status.textContent = "Hledám v načtené poště…";
-    const version = revision;
-    timer = setTimeout(async () => {
-      controller = new AbortController();
-      try {
-        const response = await fetch(root.dataset.url, {
-          method: "POST", credentials: "same-origin", cache: "no-store",
-          headers: {"Content-Type": "application/json", "X-CSRF-Token": root.dataset.csrf},
-          body: JSON.stringify({q, box: root.dataset.box ? Number(root.dataset.box) : null}),
-          signal: controller.signal
-        });
-        if (!response.ok) throw Error("search failed");
-        const data = await response.json();
-        if (version !== revision) return;
-        status.textContent = data.results.length ?
-          (data.has_more ? "Prvních 30 zpráv – upřesni hledání." : data.results.length + " nalezených zpráv") :
-          "V načtené poště nebyla nalezena žádná zpráva.";
-        for (const result of data.results) {
-          const link = document.createElement("a");
-          link.href = result.url;
-          for (const [tag, value] of [["strong", result.sender], ["span", result.subject], ["small", [result.mailbox, result.folder, result.date].filter(Boolean).join(" · ")]]) {
-            const node = document.createElement(tag); node.textContent = value; link.append(node);
+  for (const root of document.querySelectorAll("[data-fresh-search]")) {
+    const input=root.querySelector('input[name="q"]'), panel=root.querySelector("[data-search-panel]");
+    const status=root.querySelector("[data-search-status]"), items=root.querySelector("[data-search-items]");
+    if (!input || !panel || !status || !items) continue;
+    let timer, controller, revision=0;
+    function cancel(){clearTimeout(timer);controller?.abort();revision++;}
+    function show(open){panel.hidden=!open;input.setAttribute("aria-expanded",String(open));}
+    function close(){cancel();show(false);}
+    function schedule(){
+      cancel();items.replaceChildren();
+      const q=input.value.trim();
+      if(q.length<2){show(false);return;}
+      show(true);status.textContent="Hledám návrhy…";
+      const version=revision;
+      timer=setTimeout(async()=>{
+        controller=new AbortController();
+        try{
+          const scope={};
+          for(const node of root.querySelectorAll("[data-search-scope]")) if(node.value) scope[node.name]=node.dataset.searchScope==="number"?Number(node.value):node.value;
+          const response=await fetch(root.dataset.suggestUrl,{
+            method:"POST",credentials:"same-origin",cache:"no-store",
+            headers:{"Content-Type":"application/json","X-CSRF-Token":root.dataset.csrf},
+            body:JSON.stringify({q,...scope}),signal:controller.signal});
+          if(!response.ok)throw Error();
+          const data=await response.json();
+          if(version!==revision)return;
+          status.textContent=data.results.length?"Rychlé návrhy":"Bez rychlých návrhů. Zkus vyhledat celý seznam.";
+          for(const result of data.results){
+            const url=new URL(result.url,location.href);
+            if(url.origin!==location.origin || !/^https?:$/.test(url.protocol))continue;
+            const a=document.createElement("a");a.href=url.href;
+            for(const [tag,value] of [["strong",result.title??result.sender],["span",result.subtitle??result.subject],["small",result.meta??[result.mailbox,result.folder,result.date].filter(Boolean).join(" · ")]]) {
+              if(!value)continue;const node=document.createElement(tag);node.textContent=value;a.append(node);
+            }
+            items.append(a);
           }
-          items.append(link);
-        }
-      } catch (error) {
-        if (version === revision && error.name !== "AbortError") status.textContent = "Vyhledávání se nezdařilo. Zkus to znovu.";
-      }
-    }, 250);
-  }
-  input.addEventListener("input", schedule);
-  input.addEventListener("focus", () => { if (panel.hidden && input.value.trim().length >= 2) schedule(); });
-  root.addEventListener("keydown", event => {
-    if (event.key === "Escape") { event.preventDefault(); cancel(); show(false); input.focus(); }
-    if (event.key === "ArrowDown" && event.target === input && !panel.hidden) {
-      const first = items.querySelector("a"); if (first) { event.preventDefault(); first.focus(); }
+        }catch(error){if(version===revision && error.name!=="AbortError")status.textContent="Návrhy nejsou dostupné. Vyhledat můžeš i tak.";}
+      },250);
     }
-  });
-  document.addEventListener("pointerdown", event => { if (!root.contains(event.target)) { cancel(); show(false); } });
+    input.addEventListener("input",schedule);
+    input.addEventListener("focus",()=>{if(panel.hidden&&input.value.trim().length>=2)schedule();});
+    root.addEventListener("submit",close);
+    root.addEventListener("keydown",event=>{
+      if(event.key==="Escape"){event.preventDefault();close();input.focus();}
+      if(event.key==="ArrowDown"&&event.target===input&&!panel.hidden){const a=items.querySelector("a");if(a){event.preventDefault();a.focus();}}
+    });
+    document.addEventListener("pointerdown",event=>{if(!root.contains(event.target))close();});
+  }
 })();
