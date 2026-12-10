@@ -334,7 +334,7 @@ def create_app(test_config=None):
     @app.after_request
     def headers(resp):
         resp.headers["X-Content-Type-Options"] = "nosniff"
-        resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         resp.headers["X-Frame-Options"] = "DENY"
         # Remote email images are only possible in the isolated HTML preview
         # after explicit click, never in the default mail display.
