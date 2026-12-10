@@ -10,12 +10,14 @@ FILES = (
     "ema/fresh_feedback.py",
     "ema/web.py",
     "templates/base.html",
+    "templates/app.html",
+    "static/ema-menu-ux-v11.css",
     "templates/fresh_feedback.html",
     "static/fresh-feedback.js",
     "static/fresh-feedback.css",
     "static/fresh-feedback-page.css",
 )
-BASE = "e809ff3d30192fb68504b5306d0374e13c16ae8e"
+BASE = "e54944aa390e209d2c1a649cacb316e6942f9407"
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
 def sha(data):
@@ -24,7 +26,7 @@ def sha(data):
 def main():
     out = ROOT / "download"
     out.mkdir(exist_ok=True)
-    archive = out / "ema-fresh-feedback-v1.zip"
+    archive = out / "ema-fresh-feedback-v1.1.zip"
     source_commit = git("rev-parse", "HEAD").decode().strip()
     files = {}
     for name in FILES:
@@ -32,12 +34,12 @@ def main():
         assert data == git("show", f"HEAD:{name}"), f"Uncommitted source: {name}"
         if name.endswith(".py"):
             compile(data, name, "exec")
-        base_sha = sha(git("show", f"{BASE}:{name}")) if name in ("ema/web.py", "templates/base.html") else None
+        base_sha = sha(git("show", f"{BASE}:{name}")) if name != "static/ema-menu-ux-v11.css" else None
         files[name] = {"sha256": sha(data), "previous_sha256": base_sha}
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         for name in FILES:
             z.write(ROOT / name, name)
-    manifest = {"version": "1.0.0", "kind": "fresh-feedback-source-overlay", "archive": archive.name,
+    manifest = {"version": "1.1.0", "kind": "fresh-feedback-source-overlay", "archive": archive.name,
                 "source_commit": source_commit, "previous_source_commit": BASE,
                 "sha256": sha(archive.read_bytes()), "database_migration": False, "files": files}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
