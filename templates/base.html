@@ -69,6 +69,7 @@
     </nav>
     <span class="label">SPRÁVA</span>
     <nav class="main-nav ema-fixed-nav" aria-label="Správa účtu">
+      <a href="/feedback">Zpětná vazba</a>
       <a class="{{ 'active' if request.endpoint in ['account_hub','settings','organization_home'] else '' }}" href="{{ url_for('account_hub') }}">⚙ &nbsp; Nastavení účtu</a>
       <button type="button" class="ema-install-menu-item" id="ema-install-button"
               aria-haspopup="dialog" aria-controls="ema-install-dialog"

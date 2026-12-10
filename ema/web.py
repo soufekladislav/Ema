@@ -305,6 +305,8 @@ def create_app(test_config=None):
     engine, SessionLocal = make_session(app.config["DATABASE_URL"])
     app.extensions["ema_engine"] = engine
     app.register_blueprint(fresh_integration.bp)
+    from .fresh_feedback import register_flask
+    register_flask(app,'ema',lambda: {'id':g.user.id,'name':g.user.name,'admin':g.user.superadmin} if g.user else None,csrf_kind='ema')
 
     @app.before_request
     def before():
