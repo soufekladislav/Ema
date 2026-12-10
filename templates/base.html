@@ -43,6 +43,9 @@
   <script src="{{ url_for('static', filename='ema-mobile-bottom-v1.js') }}" defer></script>
   <script src="{{ url_for('static', filename='mail-folder-order-v1.js') }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='fresh-typography-v1.css', v='20261210') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='ema-menu-ux-v11.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='fresh-feedback.css', v='20261210-ux11') }}">
+  <script src="{{ url_for('static', filename='fresh-feedback.js', v='20261210-ux11') }}" defer></script>
 </head>
 <body class="ema-screen-{{ section|default('other') }}">
 {% if me is defined and me %}
@@ -51,6 +54,7 @@
           aria-label="Zavřít hlavní menu" tabindex="-1" hidden></button>
   <aside class="sidebar" id="ema-app-main-nav" aria-label="Hlavní navigace">
     <button class="ema-appmenu-close" id="ema-appmenu-close" type="button" aria-label="Zavřít menu">×</button>
+    <div class="ema-sidebar-work">
     <a class="brand" href="{{ url_for('home') }}">
       <img class="sidebar-logo" src="https://www.freshcrackers.cz/wp-content/uploads/2023/10/Fresh-Crackers-Logo.png" alt="Fresh Crackers" referrerpolicy="no-referrer">
       <span><strong>EMA HUB</strong><small>Fresh Crackers · asistentka</small></span>
@@ -67,23 +71,24 @@
       <a class="{{ 'active' if request.endpoint in ['database_hub','clients'] else '' }}" href="{{ url_for('database_hub') }}">♧ &nbsp; Databáze / CRM</a>
       <a class="{{ 'active' if request.endpoint in ['task_hub','tasks'] else '' }}" href="{{ url_for('task_hub') }}">✓ &nbsp; Úkoly / Plánovač</a>
     </nav>
+    </div>
+    <div class="ema-sidebar-management">
     <span class="label">SPRÁVA</span>
     <nav class="main-nav ema-fixed-nav" aria-label="Správa účtu">
-      <a href="/feedback">Zpětná vazba</a>
-      <a class="{{ 'active' if request.endpoint in ['account_hub','settings','organization_home'] else '' }}" href="{{ url_for('account_hub') }}">⚙ &nbsp; Nastavení účtu</a>
       <button type="button" class="ema-install-menu-item" id="ema-install-button"
               aria-haspopup="dialog" aria-controls="ema-install-dialog"
               title="Nainstalovat EMA jako aplikaci do telefonu nebo počítače">
         <span aria-hidden="true">↓</span> &nbsp; Nainstalovat EMA
       </button>
-      {% if me.superadmin %}<a class="{{ 'active' if request.endpoint == 'superadmin' else '' }}" href="{{ url_for('superadmin') }}">♜ &nbsp; Superadmin</a>{% endif %}
+      {% if me.superadmin %}<a class="{{ 'active' if request.endpoint in ['superadmin','fresh_feedback.page'] else '' }}" href="{{ url_for('superadmin') }}">♜ &nbsp; Superadmin</a>{% endif %}
     </nav>
     <div class="sidebar-bottom">
-      <span class="mini">{{ me.name }}<br><small>{{ me.email }}</small></span>
+      <a class="mini ema-account-link" href="{{ url_for('account_hub') }}" title="Nastavení účtu">{{ me.name }}<br><small>{{ me.email }}</small></a>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="logout" type="submit">Odhlásit</button>
       </form>
+    </div>
     </div>
   </aside>
   <div class="workspace">
@@ -127,6 +132,16 @@
       <span aria-hidden="true">☰</span><small>Více</small>
     </button>
   </nav>
+  <div class="fresh-feedback ema-global-feedback" data-fresh-feedback data-csrf="{{ csrf_token() }}">
+    <button type="button" class="ema-feedback-tab" data-feedback-open aria-haspopup="dialog" aria-controls="ema-feedback-dialog">Zpětná vazba</button>
+    <dialog id="ema-feedback-dialog" aria-labelledby="ema-feedback-title"><form action="{{ url_for('fresh_feedback.send') }}" method="post">
+      <div class="fresh-feedback-title"><strong id="ema-feedback-title">Zpětná vazba</strong><button type="button" data-feedback-close aria-label="Zavřít">×</button></div>
+      <p class="muted small">Našel jsi chybu nebo máš nápad na zlepšení Emy?</p>
+      <label>Typ<select name="category"><option value="bug">Chyba</option><option value="idea">Nápad / zlepšení</option><option value="other">Ostatní</option></select></label>
+      <label>Poznámka<textarea name="message" minlength="5" maxlength="3000" required></textarea></label>
+      <button type="submit" class="btn primary">Odeslat</button><p role="status" aria-live="polite"></p>
+    </form></dialog>
+  </div>
   {% if fresh_chat_pilot() %}
   <button type="button" class="ema-chat-fab" data-fresh-chat-open aria-controls="ema-fresh-chat" aria-expanded="false" aria-label="Otevřít chat s Emou">
     <img src="{{ url_for('static', filename='icons/ema-avatar.png') }}" width="40" height="40" alt=""><span>Chat s Emou</span>
