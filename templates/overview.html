@@ -249,13 +249,18 @@
       <button class="btn ema-folder-drawer-toggle" id="ema-folder-drawer-toggle" type="button" aria-expanded="false" aria-controls="ema-mail-folder-pane">☰ Schránky</button>
       <a class="btn primary ema-compose-big" href="{{ url_for('compose_mail') }}">✎ Napsat e-mail</a>
       <strong class="ema-mail-current-label">{{ folder_names.get(selected_folder.id, 'Doručené') if selected_folder else 'Všechny příchozí' }}</strong>
-      <div class="ema-mail-search" id="ema-mail-search" data-url="{{ url_for('mail_search') }}" data-csrf="{{ csrf_token() }}" data-box="{{ selected_box.id if selected_box else '' }}">
-        <input type="search" placeholder="Vyhledat odesílatele…" aria-label="Vyhledat odesílatele podle jména nebo e-mailu" aria-controls="ema-mail-search-results" aria-expanded="false" autocomplete="off" maxlength="160">
-        <div class="ema-mail-search-results" id="ema-mail-search-results" hidden>
-          <div class="ema-mail-search-status" role="status" aria-live="polite"></div>
-          <div class="ema-mail-search-items"></div>
+      <form class="fresh-search ema-mail-search" id="ema-mail-search" data-fresh-search data-suggest-url="{{ url_for('mail_search') }}" data-csrf="{{ csrf_token() }}" method="get" action="{{ url_for('mail_hub') }}">
+        {% if selected_box %}<input type="hidden" name="box" value="{{ selected_box.id }}" data-search-scope="number">{% endif %}
+        {% if selected_folder %}<input type="hidden" name="folder" value="{{ selected_folder.id }}">{% endif %}
+        <input type="search" name="q" value="{{ search_q }}" placeholder="Hledat v e-mailech…" aria-label="Hledat odesílatele, příjemce, předmět a obsah" aria-controls="ema-mail-search-results" aria-expanded="false" autocomplete="off" maxlength="160">
+        <button class="btn" type="submit">Hledat</button>
+        {% if search_q %}<a class="btn" href="{{ url_for('mail_hub',box=selected_box.id if selected_box else none,folder=selected_folder.id if selected_folder else none) }}" aria-label="Zrušit filtr">×</a>{% endif %}
+        <div class="fresh-search-panel" id="ema-mail-search-results" data-search-panel hidden>
+          <div class="fresh-search-status" data-search-status role="status" aria-live="polite"></div>
+          <div class="fresh-search-items" data-search-items></div>
+          <button class="btn primary" type="submit">Zobrazit všechny výsledky včetně obsahu</button>
         </div>
-      </div>
+      </form>
       <span class="ema-mail-selection-summary" id="ema-mail-selection-summary" aria-live="polite"></span>
       {% if selected_box and selected_folder and selected_box.id in syncable_ids %}
       <form method="post" action="{{ url_for('mail_refresh_50', box_id=selected_box.id) }}" class="ema-mail-refresh-form">
@@ -359,10 +364,15 @@
         {% if selected_box and selected_box.sync_error and selected_box.status == 'error' %}
           <div class="ema-mail-sync-errorbar" role="alert">{{ selected_box.sync_error }}</div>
         {% endif %}
+        {% if search_q %}
+        <div class="ema-mail-search-summary"><strong>Výsledky pro „{{ search_q }}“ · {{ search_count }} zpráv</strong><small>Prohledává všechny načtené složky zahrnutých schránek; obsah se ověřuje na IMAP.</small>
+        {% if search_warnings %}<details><summary>Výsledky mohou být neúplné</summary>{% for warning in search_warnings %}<p>{{ warning }}</p>{% endfor %}</details>{% endif %}</div>
+        {% endif %}
         <div class="ema-mail-action-bar">
           <label class="ema-select-all-label"><input type="checkbox" id="ema-select-all" aria-label="Vybrat zobrazené e-maily"></label>
           <form method="post" action="{{ url_for('bulk_mail_action') }}" id="ema-mail-bulk-form" class="ema-mail-bulk-actions">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if search_q %}<input type="hidden" name="search_q" value="{{ search_q }}"><input type="hidden" name="search_box" value="{{ selected_box.id if selected_box else '' }}">{% endif %}
             <button class="ema-toolbar-button" name="action" value="trash" type="submit" title="Přesunout vybrané do Koše">♲ Koš</button>
             <button class="ema-toolbar-button" name="action" value="archive" type="submit" title="Archivovat vybrané">▣ Archiv</button>
             <button class="ema-toolbar-button" name="action" value="read" type="submit" title="Označit jako přečtené">✉ Přečtené</button>
@@ -372,6 +382,7 @@
           <span class="ema-mail-toolbar-hint">Otevři zprávu pro rychlý náhled</span>
         </div>
         <div id="ema-mail-scrollpanel" class="ema-mail-scrollpanel"
+             data-search-active="{{ 'true' if search_q else 'false' }}"
              data-mailbox-id="{{ selected_box.id if selected_box else '' }}"
              data-folder-id="{{ selected_folder.id if selected_folder else '' }}"
              data-page-url="{{ url_for('mail_folder_page', box_id=selected_box.id) if selected_box else '' }}"
@@ -385,8 +396,12 @@
             {% include "_mail_rows.html" %}
           </div>
           <div id="ema-mail-loader" class="ema-mail-loader" role="status" aria-live="polite">
-            {% if not mail_rows %}Načítám zprávy…{% elif initial_has_more %}Další zprávy se načtou automaticky.{% else %}Zobrazeny dostupné zprávy.{% endif %}
+            {% if search_q %}{{ 'Žádné nalezené zprávy.' if not mail_rows else 'Stránka ' ~ search_page }}{% elif not mail_rows %}Načítám zprávy…{% elif initial_has_more %}Další zprávy se načtou automaticky.{% else %}Zobrazeny dostupné zprávy.{% endif %}
           </div>
+          {% if search_q %}<nav class="ema-mail-search-pages" aria-label="Stránky výsledků">
+          {% if search_page>1 %}<a class="btn" href="{{ url_for('mail_hub',q=search_q,page=search_page-1,box=selected_box.id if selected_box else none,folder=selected_folder.id if selected_folder else none) }}">Předchozí</a>{% endif %}
+          {% if initial_has_more %}<a class="btn" href="{{ url_for('mail_hub',q=search_q,page=search_page+1,box=selected_box.id if selected_box else none,folder=selected_folder.id if selected_folder else none) }}">Další</a>{% endif %}
+          </nav>{% endif %}
         </div>
       </section>
     </div>

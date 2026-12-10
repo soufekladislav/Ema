@@ -8,6 +8,7 @@
   const folderForm = document.getElementById("ema-mail-folder-select-form");
   const folderSelect = document.getElementById("ema-folder-select");
   if (folderForm && folderSelect) folderSelect.addEventListener("change", () => folderForm.submit());
+  if (panel.dataset.searchActive === "true") return;
 
   const mailbox = Number(panel.dataset.mailboxId || 0);
   const folder = Number(panel.dataset.folderId || 0);
