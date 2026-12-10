@@ -643,6 +643,8 @@ def create_app(test_config=None):
             box_lookup={box.id: box for box in boxes}, syncable_ids=syncable_ids,
             view_prefs=prefs, indexed_counts=mailbox_counts(g.db, g.user.id, boxes),
             mail_state=mail_rows_state(g.db, g.user.id, messages),
+            result_folder_names={f.id:decode_modified_utf7(f.name) for f in g.db.scalars(
+                select(MailFolder).where(MailFolder.id.in_({m.folder_id for m in messages})))},
             combined_count=len([b for b in boxes if b.id not in prefs or prefs[b.id].included]),
             initial_has_more=initial_has_more, search_q=search_q, search_page=search_page,
             search_count=search_count, search_warnings=search_warnings, search_meta=search_meta,

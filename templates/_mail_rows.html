@@ -13,7 +13,7 @@
   <a class="ema-mail-item ema-mail-quick-link" data-preview-url="{{ url_for('mail_quick_preview', mail_id=m.id) }}" href="{{ url_for('mail_detail', org_id=mb.organization_id, message_id=m.id, folder=m.folder_id) }}" aria-expanded="false">
     <span class="ema-mail-from">{{ m.sender }}</span>
     <strong class="ema-mail-subject">{{ m.subject or '(bez předmětu)' }}</strong>
-    <small class="ema-mail-origin">{{ mb.label }}</small>
+    <small class="ema-mail-origin" {% if search_q|default('') %}title="{{ mb.label }} · {{ result_folder_names.get(m.folder_id,'') }}"{% endif %}>{{ mb.label }}{% if search_q|default('') and all_folders %} · {{ result_folder_names.get(m.folder_id,'') }}{% endif %}</small>
     <time class="ema-mail-time">{{ m.sent_at.strftime('%d.%m. %H:%M') if m.sent_at else '—' }}</time>
   </a>
   <div class="ema-message-actions">

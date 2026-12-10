@@ -297,7 +297,7 @@
               <a class="ema-mail-filter {{ 'active' if selected_box and selected_box.id == b.id else '' }}" href="{{ url_for('mail_hub', box=b.id) }}">
                 <strong>{{ b.label }}</strong>
                 <small>{{ b.address }}</small>
-                <small data-mailbox-count="{{ b.id }}" title="Počty INBOX ze serveru; načtené hlavičky jsou pouze lokální index.">
+                <small data-mailbox-count="{{ b.id }}" title="Počty INBOX ze serveru; načtené hlavičky jsou pouze lokální index. {% if b.server_counts_at %}Poslední ověření UTC: {{ b.server_counts_at.strftime('%d.%m.%Y %H:%M') }}{% endif %}">
                   {% if b.server_counts_at and b.status != 'error' %}{{ b.server_unread_count if b.server_unread_count is not none else '—' }} nepřečtených · {{ b.server_message_count }} celkem{% else %}Počty IMAP neověřeny{% endif %} · {{ indexed[1] }} načteno
                 </small>
                 {% if b.status == 'error' %}<small class="ema-sync-error">Chyba IMAP</small>{% endif %}

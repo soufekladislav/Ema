@@ -404,6 +404,13 @@ def set_server_flags(db, box, key, messages, action):
             raise MailError("IMAP nepotvrdil konečný stav příznaků. Obnovte složku")
         for msg in messages:
             msg.flags = remote[msg.uid]
+        if folder.name=="INBOX" and action in ("read","unread"):
+            box.server_counts_at=None
+            try:
+                visible=search_uids(client,"UNDELETED")
+                update_inbox_counts(client,box,folder,visible)
+            except Exception:
+                pass
         db.commit()
         return len(uids)
     except MailError:
@@ -579,8 +586,14 @@ def move_message(db, box, key, msg, action, *, target_folder_id=None):
         # original row for
         # future UID reconciliation and its linked project, client and user flag.
         msg.moved = True
-        if src.name=="INBOX":
+        if src.name=="INBOX" or target.name=="INBOX":
             box.server_counts_at=None
+        if src.name=="INBOX":
+            try:
+                visible=search_uids(client,"UNDELETED")
+                update_inbox_counts(client,box,src,visible)
+            except Exception:
+                pass
         db.commit()
         return target
     except Exception as ex:
@@ -674,8 +687,14 @@ def move_many_messages(db, box, key, messages, action, *, target_folder_id=None)
             known_deleted_uids=_previously_moved_uids(db, box, src))
         for m in messages:
             m.moved = True
-        if src.name=="INBOX":
+        if src.name=="INBOX" or target.name=="INBOX":
             box.server_counts_at=None
+        if src.name=="INBOX":
+            try:
+                visible=search_uids(client,"UNDELETED")
+                update_inbox_counts(client,box,src,visible)
+            except Exception:
+                pass
         db.commit()
         return target
     except Exception as ex:
