@@ -9,6 +9,7 @@
     </div>
   </div>
   {% if flag_warning %}<p class="ema-quick-warning">{{ flag_warning }}</p>{% endif %}
+  {% if can_link %}<details><summary>Přiřadit k projektu</summary>{% include '_mail_project_link.html' %}</details>{% endif %}
 
   {% if preview.attachments %}
   <section class="ema-attachment-list" aria-label="Přílohy e-mailu">
