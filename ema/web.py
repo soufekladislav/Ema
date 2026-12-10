@@ -593,7 +593,7 @@ def create_app(test_config=None):
     @login_required
     def mail_search():
         """Search indexed sender headers independently of the visible page."""
-        payload = request.get_json(silent=True) or {}
+        payload = request.get_json(silent=True)
         if not isinstance(payload, dict) or not isinstance(payload.get("q", ""), str):
             abort(400)
         q = payload.get("q", "").strip()
@@ -3113,14 +3113,15 @@ def create_app(test_config=None):
         key = app.config["MAIL_ENCRYPTION_KEY"]
         if not key:
             click.echo("MAIL_ENCRYPTION_KEY: missing")
-            return
+            raise click.exceptions.Exit(1)
         from cryptography.fernet import Fernet
         try:
             Fernet(key.encode("ascii"))
         except (ValueError, UnicodeError):
             click.echo("MAIL_ENCRYPTION_KEY: invalid format")
-            return
+            raise click.exceptions.Exit(1)
         click.echo("MAIL_ENCRYPTION_KEY: valid format")
+        failed = False
         with SessionLocal() as db:
             for box in db.scalars(select(Mailbox).order_by(Mailbox.id)):
                 try:
@@ -3128,6 +3129,7 @@ def create_app(test_config=None):
                     status = "decrypt OK"
                 except Exception:
                     status = "decrypt FAILED"
+                    failed = True
                 click.echo(f"Mailbox #{box.id}: {status}")
             if inspect(db.get_bind()).has_table("ai_engine_connections"):
                 row = db.get(AIEngineConnection, 1)
@@ -3137,7 +3139,10 @@ def create_app(test_config=None):
                         status = "decrypt OK"
                     except Exception:
                         status = "decrypt FAILED"
+                        failed = True
                     click.echo(f"Engine connector: {status}")
+        if failed:
+            raise click.exceptions.Exit(1)
 
     @app.cli.command("sync-mailboxes")
     @click.option("--limit", default=20, type=int)
