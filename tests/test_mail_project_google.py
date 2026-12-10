@@ -66,3 +66,44 @@ def test_google_token_never_sent_to_other_server(monkeypatch):
     monkeypatch.setattr(google_mail,"access_token",lambda _:pytest.fail("must not refresh"))
     with pytest.raises(MailError):
         _mail_auth(box,key)
+
+
+def test_google_identity_must_match_existing_mailbox(monkeypatch):
+    from types import SimpleNamespace
+    import pytest
+    monkeypatch.setenv("EMA_GOOGLE_CLIENT_ID","test-client")
+    monkeypatch.setenv("EMA_GOOGLE_CLIENT_SECRET","test-secret")
+    box=SimpleNamespace(address="a@gmail.com",username="a@gmail.com",smtp_username="a@gmail.com",
+                        imap_host="imap.gmail.com",smtp_host="smtp.gmail.com",imap_port=993,smtp_port=465)
+    monkeypatch.setattr(google_mail,"_token",lambda fields:{"access_token":"access","refresh_token":"refresh"})
+    monkeypatch.setattr(google_mail,"_json",lambda req:{"email":"b@gmail.com","email_verified":True})
+    with pytest.raises(google_mail.GoogleOAuthError):
+        google_mail.exchange("code","verifier",box)
+    monkeypatch.setattr(google_mail,"_json",lambda req:{"email":"a@gmail.com","email_verified":True})
+    assert google_mail.exchange("code","verifier",box)=="refresh"
+
+def test_xoauth2_transport_uses_bearer_not_password(monkeypatch):
+    from types import SimpleNamespace
+    from ema.mail_service import _connect, _smtp_auth
+    key=Fernet.generate_key().decode()
+    box=SimpleNamespace(credential=google_mail.PREFIX+encrypt_password("refresh",key),
+                        address="a@gmail.com",username="a@gmail.com",smtp_username="a@gmail.com",
+                        imap_host="imap.gmail.com",smtp_host="smtp.gmail.com",imap_port=993,smtp_port=465)
+    monkeypatch.setattr(google_mail,"access_token",lambda refresh:"access")
+    monkeypatch.setattr("ema.mail_service.validate_mail_host",lambda host:host)
+    class Imap:
+        def authenticate(self, mechanism, callback):
+            assert mechanism=="XOAUTH2"
+            assert callback(b"")==b"user=a@gmail.com\x01auth=Bearer access\x01\x01"
+            assert callback(b"error")==b""
+        def login(self,*args):raise AssertionError("password login")
+    class Smtp:
+        def auth(self, mechanism, callback):
+            assert mechanism=="XOAUTH2"
+            assert callback()=="user=a@gmail.com\x01auth=Bearer access\x01\x01"
+            assert callback(b"error")==""
+        def login(self,*args):raise AssertionError("password login")
+    imap=Imap()
+    monkeypatch.setattr("ema.mail_service.imaplib.IMAP4_SSL",lambda *a,**kw:imap)
+    assert _connect(box,key) is imap
+    _smtp_auth(Smtp(),box,"access")

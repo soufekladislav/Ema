@@ -2929,7 +2929,7 @@ def create_app(test_config=None):
     def google_mail_callback():
         pending = session.pop("gmail_oauth", None)
         state = request.args.get("state","")
-        if not isinstance(pending,dict) or pending.get("uid") != g.user.id or pending.get("expires",0) < time() or not secrets.compare_digest(pending.get("state",""), state):
+        if not isinstance(pending,dict) or pending.get("uid") != g.user.id or pending.get("expires",0) < time() or not state.isascii() or not secrets.compare_digest(pending.get("state",""), state):
             abort(400, description="Google autorizace vypršela nebo nesouhlasí. Zopakuj připojení.")
         org_id, box_id = pending["org"], pending["box"]
         try:

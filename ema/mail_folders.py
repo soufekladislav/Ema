@@ -5,10 +5,13 @@ The IMAP server owns message history. Only headers and folder references enter M
 import base64
 import re
 import hashlib
+from email.parser import BytesHeaderParser
+from email.policy import default
 
 from sqlalchemy import select, update, inspect
 from .mail_service import MailError, _connect, parse_metadata, quote_mailbox_name
 from .models import MailFolder, MailFolderView, MailMessage, now
+from . import google_mail
 
 PAGE_SIZE = 50
 HEADER_REQUEST = "(UID FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE MESSAGE-ID)])"
@@ -573,9 +576,19 @@ def append_sent_copy(db, box, key, raw_message):
         destination = special_folder(db, box, "sent")
         if destination is None:
             raise MailError("Na IMAP serveru není rozpoznána složka Odeslané")
-        status, _ = client.append(quote_mailbox_name(destination.name), r"(\Seen)", None, raw_message)
-        if status != "OK":
-            raise MailError("IMAP server odmítl uložit kopii do složky Odeslané")
+        if google_mail.is_gmail(box):
+            # Gmail SMTP saves its own Sent copy; never APPEND a duplicate.
+            mid = str(BytesHeaderParser(policy=default).parsebytes(raw_message).get("Message-ID", ""))
+            if not mid or not re.fullmatch(r"<[^<>\x00-\x20\"\\]+>", mid) or len(mid)>250:
+                raise MailError("Gmail: nelze ověřit identifikátor kopie v Odeslaných")
+            _select(client, destination)
+            status, found = client.uid("SEARCH", None, "HEADER", "Message-ID", '"' + mid + '"')
+            if status != "OK" or not found or not (found[0] or b"").strip():
+                raise MailError("Gmail ukládá kopii automaticky; zatím není ověřena. Obnov Odeslané.")
+        else:
+            status, _ = client.append(quote_mailbox_name(destination.name), r"(\Seen)", None, raw_message)
+            if status != "OK":
+                raise MailError("IMAP server odmítl uložit kopii do složky Odeslané")
         db.commit()
         return destination
     except Exception as ex:
