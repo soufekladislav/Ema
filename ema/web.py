@@ -2121,20 +2121,13 @@ def create_app(test_config=None):
         except Exception:
             return False
 
-    @app.route("/mail/accounts", methods=["GET", "POST"])
-    @login_required
-    def mail_accounts():
-        ctx, _, _ = current_scope()
+    def mail_account_context():
+        ctx = base_context()
         boxes = visible_mailboxes(g.db, g.user.id, ctx["orgs"])
         admin_ids = set(g.db.scalars(select(Membership.organization_id).where(
             Membership.user_id == g.user.id, Membership.role.in_(("owner", "admin"))
         )).all())
         admin_orgs = [o for o in ctx["orgs"] if o.id in admin_ids]
-        if request.method == "POST":
-            oid = positive_id("organization_id")
-            if oid not in {o.id for o in admin_orgs}:
-                abort(403)
-            return add_mailbox(oid)
         checks = {}
         if boxes and connection_check_schema_ready():
             checks = {c.mailbox_id: c for c in g.db.scalars(
@@ -2142,22 +2135,27 @@ def create_app(test_config=None):
                     MailboxConnectionCheck.mailbox_id.in_([b.id for b in boxes])))}
         # Only administrators of the owning firm see technical credential status.
         credential_ok = {b.id: mailbox_credential_ok(b) for b in boxes if b.organization_id in admin_ids}
-        return render_hub("mail-accounts", account_mailboxes=sorted(boxes, key=lambda b: b.label.casefold()),
-                          admin_orgs=admin_orgs, admin_ids=admin_ids, checks=checks,
-                          credential_ok=credential_ok, org_names={o.id:o.name for o in ctx["orgs"]})
+        return dict(account_mailboxes=sorted(boxes, key=lambda b: b.label.casefold()),
+                    admin_orgs=admin_orgs, admin_ids=admin_ids, checks=checks,
+                    credential_ok=credential_ok, org_names={o.id:o.name for o in ctx["orgs"]})
+
+    @app.route("/mail/accounts", methods=["GET", "POST"])
+    @login_required
+    def mail_accounts():
+        if request.method == "GET":
+            return redirect(url_for("account_hub", _anchor="mail-accounts"), code=303)
+        ctx = mail_account_context()
+        oid = positive_id("organization_id")
+        if oid not in {o.id for o in ctx["admin_orgs"]}:
+            abort(403)
+        return add_mailbox(oid)
 
     @app.get("/account")
     @login_required
     def account_hub():
-        ctx, orgs, projects = current_scope()
-        boxes = visible_mailboxes(g.db, g.user.id, ctx["orgs"])
-        admin_org_ids = set(g.db.scalars(select(Membership.organization_id).where(
-            Membership.user_id == g.user.id, Membership.role.in_(("owner", "admin"))
-        )).all())
+        ctx = base_context()
         return render_hub("account", eligible_orgs=ctx["orgs"],
-                          all_projects=ctx["accessible_projects"],
-                          account_mailboxes=sorted(boxes, key=lambda b: b.address.lower()),
-                          editable_mailbox_ids={b.id for b in boxes if b.organization_id in admin_org_ids})
+                          all_projects=ctx["accessible_projects"], **mail_account_context())
 
     @app.get("/account/fresh-key/central")
     def fresh_key_central():
@@ -2179,10 +2177,15 @@ def create_app(test_config=None):
             key=active_engine_key()
             fresh_integration.central_link(app.config["EMA_AI_ENGINE_BASE_URL"],key,
                 {"code":pending["code"],"external_user_id":str(g.user.id),"email":g.user.email})
-        except (ValueError,AssistantError):
-            return redirect(target+"?error=Pripojeni+se+nepodarilo.+Over+shodu+uctu+a+API+konektor.",code=303)
+        except fresh_integration.FreshKeyLinkError as exc:
+            record_mail_incident("fk_"+exc.code)
+            return redirect(target+"?ema_error="+exc.code,code=303)
+        except AssistantError:
+            record_mail_incident("fk_engine_key_missing")
+            return redirect(target+"?ema_error=engine_key_missing",code=303)
         except Exception:
-            return redirect(target+"?error=Fresh+Key+neni+dostupny.",code=303)
+            record_mail_incident("fk_engine_unavailable")
+            return redirect(target+"?ema_error=engine_unavailable",code=303)
         audit("fresh_key.central_link",str(g.user.id))
         g.db.commit()
         return redirect(target+"?notice=worker_connected",code=303)
@@ -3293,6 +3296,39 @@ def create_app(test_config=None):
                 raise click.ClickException("Některé zdroje selhaly. Detaily jsou v CRM.")
         finally:
             db.close()
+
+    @app.cli.command("check-fresh-key")
+    @click.option("--user-id", type=int, default=1)
+    def check_fresh_key(user_id):
+        """Read-only preflight; never print API keys, service secrets or user email."""
+        with SessionLocal() as db:
+            user=db.get(User,user_id)
+            if not user or not user.active:
+                raise click.ClickException("Local user missing or inactive")
+            click.echo("Local user: OK")
+            if len(app.config["EMA_FRESH_WORK_SECRET"])<32:
+                raise click.ClickException("EMA_FRESH_WORK_SECRET: missing or too short")
+            click.echo("EMA_FRESH_WORK_SECRET: configured")
+            try:
+                row=db.get(AIEngineConnection,1)
+                if row is not None:
+                    key=reveal_connector_key(row,app.config["MAIL_ENCRYPTION_KEY"])
+                elif user.email.lower() in {v.strip().lower() for v in app.config["EMA_AI_ALLOWED_EMAILS"].split(",") if v.strip()} and app.config["EMA_AI_ENGINE_API_KEY"]:
+                    key=app.config["EMA_AI_ENGINE_API_KEY"]
+                else:
+                    raise AssistantError("Missing connector")
+            except AssistantError:
+                raise click.ClickException("Engine API connector: not verified/decryptable") from None
+            click.echo("Engine API connector: locally readable")
+            try:
+                state=fresh_integration.central_health(app.config["EMA_AI_ENGINE_BASE_URL"],key)
+            except fresh_integration.FreshKeyLinkError as exc:
+                raise click.ClickException(exc.code+": "+str(exc)) from None
+            click.echo("Fresh Key service authentication: OK")
+            click.echo("Engine work enabled: "+str(bool(state.get("work_enabled"))))
+            click.echo("Engine Ema origin configured: "+str(bool(state.get("origin_configured"))))
+            if not state.get("work_enabled") or not state.get("origin_configured"):
+                raise click.ClickException("Engine work configuration incomplete")
 
     @app.cli.command("mailbox-inventory")
     @click.option("--user-id", type=int, default=1)

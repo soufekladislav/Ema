@@ -237,7 +237,7 @@
 {% set box = selected_box %}{% include '_mail_project_link.html' %}
 </div>{% endif %}
 {% elif section == 'mailbox-edit' %}
-<div class="page-head"><div><span class="eyebrow">NASTAVENÍ SCHRÁNKY</span><h1>Upravit {{ box.label }}</h1><p>{{ box.address }} · {{ active_org.name }}</p></div><a class="btn" href="{{ url_for('mail_accounts') }}">Všechny schránky</a></div>
+<div class="page-head"><div><span class="eyebrow">NASTAVENÍ SCHRÁNKY</span><h1>Upravit {{ box.label }}</h1><p>{{ box.address }} · {{ active_org.name }}</p></div><a class="btn" href="{{ url_for('account_hub', _anchor='mail-accounts') }}">Všechny schránky</a></div>
 <div class="ema-mailbox-edit-layout">
 <div class="card panel ema-mailbox-edit-card">
   {% if box.imap_host|lower == 'imap.gmail.com' %}
@@ -320,7 +320,7 @@
 {% elif section == 'settings' %}
 <div class="page-head"><div><span class="eyebrow">Organizace</span><h1>Nastavení firmy</h1><p>Přístupy k firmě, projektům a schránkám jsou oddělené.</p></div></div>
 {% if is_admin %}<div class="grid two-col"><div class="card panel"><h3>Přidat existujícího uživatele k firmě</h3><form class="formstack" method="post" action="{{ url_for('add_member', org_id=active_org.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>E-mail<input type="email" name="email" required></label><label>Role<select name="role"><option value="member">Člen firmy</option><option value="admin">Administrátor firmy</option></select></label><button class="btn">Přidat / změnit</button></form><h4>Aktuální členové</h4>{% for membership, user in members %}<div class="list-row">{{ user.email }} <span class="status">{{ membership.role }}</span></div>{% endfor %}</div>
-<div class="card panel"><h3>Poštovní schránky</h3><p>Správa připojení, hesel a podpisů je v samostatném nastavení e-mailů.</p><a class="btn" href="{{ url_for('mail_accounts') }}">Nastavení e-mailů</a></div></div>{% else %}<div class="card panel">Nemáte oprávnění měnit firemní účty.</div>{% endif %}
+<div class="card panel"><h3>Poštovní schránky</h3><p>Správa připojení, hesel a podpisů je v samostatném nastavení e-mailů.</p><a class="btn" href="{{ url_for('account_hub', _anchor='mail-accounts') }}">Nastavení e-mailů</a></div></div>{% else %}<div class="card panel">Nemáte oprávnění měnit firemní účty.</div>{% endif %}
 {% elif section == 'superadmin' %}
 <div class="ema-ops" id="ema-ops-console">
   <div class="page-head ema-ops-heading">
