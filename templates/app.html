@@ -233,13 +233,9 @@
     {% endif %}
   {% endif %}
 </div>
-<div class="card panel"><h3>Vazba na klienta / projekt</h3>
-<form class="inline-form" method="post" action="{{ url_for('link_mail', org_id=active_org.id, message_id=message.id) }}">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-<select name="company_id"><option value="">Nepřiřazeno klientovi</option>{% for c in companies %}<option value="{{ c.id }}" {{ 'selected' if message.company_id==c.id else '' }}>{{ c.name }}</option>{% endfor %}</select>
-<select name="project_id"><option value="">Nepřiřazeno projektu</option>{% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if message.project_id==p.id else '' }}>{{ p.name }}</option>{% endfor %}</select>
-<button class="btn primary">Uložit vazbu</button></form>
-<p class="small muted">Vazba na projekt neuděluje přístup k samotné poštovní schránce.</p></div>
+{% if can_link %}<div class="card panel"><h3>Přiřadit k projektu</h3>
+{% set box = selected_box %}{% include '_mail_project_link.html' %}
+</div>{% endif %}
 {% elif section == 'mailbox-edit' %}
 <div class="page-head"><div><span class="eyebrow">NASTAVENÍ SCHRÁNKY</span><h1>Upravit {{ box.label }}</h1><p>{{ box.address }} · {{ active_org.name }}</p></div><a class="btn" href="{{ url_for('mail_accounts') }}">Všechny schránky</a></div>
 <div class="ema-mailbox-edit-layout">
@@ -249,7 +245,9 @@
     <strong>Gmail vyžaduje zvláštní přihlášení.</strong>
     Pro současné připojení IMAP použij heslo aplikace Google účtu s dvoufázovým ověřením, nikoliv běžné heslo Gmailu.
     <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Vygenerovat heslo aplikace u Googlu</a>.
-    Přihlášení přes OAuth („Připojit Google účet“) zatím Ema nepodporuje.
+    {% if google_active %}<p>Google OAuth je uložen. Skutečné spojení ověř vpravo.</p>{% endif %}
+    {% if google_available %}<form method="post" action="{{ url_for('google_mail_start', org_id=active_org.id, box_id=box.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn primary" type="submit">{{ 'Znovu autorizovat Google účet' if google_active else 'Připojit Google účet' }}</button></form>
+    {% else %}<p>Google OAuth zatím není nakonfigurováno v prostředí Emy.</p>{% endif %}
   </div>
   {% endif %}
   <p class="small muted">Změna hesla je nepovinná. Pokud jej necháš prázdné, původní šifrované heslo zůstane zachované. Nastavení SMTP lze změnit bez zásahu do již načtených zpráv.</p>

@@ -1,0 +1,10 @@
+<form class="inline-form" method="post" action="{{ url_for('link_mail', org_id=box.organization_id, message_id=message.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Projekt<select name="project_id">
+    <option value="">Bez projektu</option>
+    {% if message.project_id and message.project_id not in projects|map(attribute='id')|list %}<option value="{{ message.project_id }}" selected disabled>Stávající projekt není dostupný</option>{% endif %}
+    {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if message.project_id==p.id else '' }}>{{ p.name }} · {{ project_org_names.get(p.organization_id,'') }}</option>{% endfor %}
+  </select></label>
+  <button class="btn primary" type="submit">Přiřadit</button>
+</form>
+<p class="small muted">Zpráva zůstane ve schránce. Přiřazení samo nesdílí obsah zprávy s ostatními.</p>

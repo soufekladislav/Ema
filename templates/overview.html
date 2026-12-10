@@ -55,7 +55,7 @@
   </div>
   {% if admin_orgs %}
   <details class="card panel ema-new-inline"><summary>+ Připojit schránku</summary>
-    <p class="small muted">Vlastník schránky určuje přístup k poště, nikoli obchodní zařazení jednotlivých zpráv. Gmail zatím vyžaduje aplikační heslo; Google OAuth není dostupný.</p>
+    <p class="small muted">Vlastník schránky určuje přístup k poště, nikoli obchodní zařazení jednotlivých zpráv. Gmail lze autorizovat přes Google v nastavení existující schránky, pokud je OAuth nakonfigurováno.</p>
     <form class="formstack" method="post" action="{{ url_for('mail_accounts') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>Vlastník schránky / firma<select name="organization_id" required>{% for o in admin_orgs %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></label>
@@ -196,6 +196,10 @@
       <div class="list-row"><strong>{{ o.title }}</strong><span class="status">{{ o.stage }}</span></div>
     {% else %}<p class="muted">Zatím žádné propojené obchodní příležitosti.</p>{% endfor %}
   </div>
+  <div class="card panel"><h3>E-maily projektu</h3>
+    {% for m in linked_mail %}<div class="list-row"><a href="{{ url_for('mail_detail', org_id=mail_lookup[m.mailbox_id].organization_id, message_id=m.id, folder=m.folder_id) }}"><strong>{{ m.subject or '(bez předmětu)' }}</strong><br><small>{{ m.sender }} · {{ mail_lookup[m.mailbox_id].label }}</small></a></div>
+    {% else %}<p class="muted">Žádné přiřazené zprávy, ke kterým máš přístup.</p>{% endfor %}
+  </div>
   {% if can_edit_project %}
   <details class="card panel ema-project-settings"><summary>Upravit informace o projektu</summary>
     <form class="formstack" method="post" action="{{ url_for('edit_project_details', project_id=project.id) }}">
@@ -222,7 +226,15 @@
       </select></label>
       <button class="btn" type="submit">Uložit stav</button>
     </form>
+    <h3>Sdílet projekt</h3>
     <p class="small muted">Přístup do projektu automaticky neuděluje právo číst firemní e-maily nebo CRM.</p>
+    {% for grant, person in project_members %}
+    <div class="list-row"><span>{{ person.name }} · {{ person.email }} · {{ grant.role }}</span>
+      <form method="post" action="{{ url_for('revoke_project_member', project_id=project.id, user_id=person.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Odebrat</button>
+      </form>
+    </div>
+    {% else %}<p class="small muted">Projekt zatím není samostatně sdílen.</p>{% endfor %}
     <form class="formstack" method="post" action="{{ url_for('invite_to_project', project_id=project.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>E-mail existujícího uživatele<input type="email" name="email" required></label>

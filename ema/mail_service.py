@@ -18,6 +18,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select
 from .models import MailFolder, MailMessage, now
 from .mail_render import make_preview, MAX_PREVIEW_BYTES
+from . import google_mail
 
 
 class MailError(Exception):
@@ -65,11 +66,39 @@ def decrypt_password(ciphertext, key):
     return Fernet(key.encode("ascii")).decrypt(ciphertext.encode()).decode()
 
 
+def decrypt_mailbox_credential(box, key):
+    """Decrypt either a legacy password or the explicitly tagged OAuth refresh token."""
+    value = box.credential
+    if google_mail.is_oauth(box):
+        value = value[len(google_mail.PREFIX):]
+    return decrypt_password(value, key)
+
+
+def _mail_auth(box, key):
+    secret = decrypt_mailbox_credential(box, key)
+    if google_mail.is_oauth(box):
+        try:
+            google_mail.validate_target(box)
+            return google_mail.access_token(secret)
+        except google_mail.GoogleOAuthError as ex:
+            raise MailError(str(ex)) from None
+    return secret
+
+
+def _smtp_auth(smtp, box, secret):
+    username = getattr(box, "smtp_username", "") or box.username
+    if google_mail.is_oauth(box):
+        raw = google_mail.sasl(username, secret)
+        smtp.auth("XOAUTH2", lambda challenge=None: raw if challenge is None else "")
+    else:
+        smtp.login(username, secret)
+
+
 def _connect(box, key):
     """Connect safely and map connection/authentication failures to actionable user messages."""
     validate_mail_host(box.imap_host)
     try:
-        password = decrypt_password(box.credential, key)
+        password = _mail_auth(box, key)
     except (InvalidToken, ValueError, UnicodeError):
         raise MailError("Uložené heslo schránky nelze rozšifrovat. Ověřte původní MAIL_ENCRYPTION_KEY; klíč neměňte naslepo.") from None
     try:
@@ -79,7 +108,11 @@ def _connect(box, key):
     except (OSError, TimeoutError):
         raise MailError("Nelze navázat spojení s IMAP serverem (port 993). Zkontrolujte hostitele a dostupnost z Exonu.") from None
     try:
-        client.login(box.username, password)
+        if google_mail.is_oauth(box):
+            raw = google_mail.sasl(box.username, password).encode("utf-8")
+            client.authenticate("XOAUTH2", lambda challenge: raw if not challenge else b"")
+        else:
+            client.login(box.username, password)
         return client
     except (imaplib.IMAP4.error, ssl.SSLError, OSError, TimeoutError) as ex:
         try:
@@ -119,19 +152,19 @@ def verify_smtp_connection(box, key):
         validate_mail_host(box.smtp_host)
         if box.smtp_port not in (465, 587):
             raise MailError("SMTP podporuje pouze TLS na portu 465 nebo 587")
-        password = decrypt_password(box.credential, key)
+        password = _mail_auth(box, key)
         username = box.smtp_username or box.username
         if box.smtp_port == 465:
             with smtplib.SMTP_SSL(box.smtp_host, 465, timeout=15,
                                   context=ssl.create_default_context()) as smtp:
-                smtp.login(username, password)
+                _smtp_auth(smtp, box, password)
                 code, _ = smtp.noop()
         else:
             with smtplib.SMTP(box.smtp_host, 587, timeout=15) as smtp:
                 smtp.ehlo()
                 smtp.starttls(context=ssl.create_default_context())
                 smtp.ehlo()
-                smtp.login(username, password)
+                _smtp_auth(smtp, box, password)
                 code, _ = smtp.noop()
         if not (200 <= int(code) < 300):
             return False, "SMTP autentizace proběhla, ale server odmítl test spojení"
@@ -392,19 +425,19 @@ def send_composed(box, key, to, cc, bcc, subject, body, *,
         if not filename or len(filename) > 140 or any(c in filename for c in "\r\n\x00"):
             raise MailError("Neplatný název přílohy")
         msg.add_attachment(data, maintype="application", subtype="octet-stream", filename=filename)
-    password = decrypt_password(box.credential, key)
+    password = _mail_auth(box, key)
     recipients = list(dict.fromkeys(primary + copy + blind))
     try:
         if box.smtp_port == 465:
             with smtplib.SMTP_SSL(box.smtp_host, 465, timeout=20, context=ssl.create_default_context()) as smtp:
-                smtp.login(getattr(box, "smtp_username", "") or box.username, password)
+                _smtp_auth(smtp, box, password)
                 smtp.send_message(msg, to_addrs=recipients)
         else:
             with smtplib.SMTP(box.smtp_host, 587, timeout=20) as smtp:
                 smtp.ehlo()
                 smtp.starttls(context=ssl.create_default_context())
                 smtp.ehlo()
-                smtp.login(getattr(box, "smtp_username", "") or box.username, password)
+                _smtp_auth(smtp, box, password)
                 smtp.send_message(msg, to_addrs=recipients)
     except smtplib.SMTPAuthenticationError as ex:
         raise MailError("SMTP odmítlo přihlášení. Ověř SMTP login, heslo a nastavení portu 465/587.") from ex
@@ -431,18 +464,18 @@ def send_plain(box, key, to_addr, subject, text):
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = box.address, to_addr, subject
     msg.set_content(text)
-    password = decrypt_password(box.credential, key)
+    password = _mail_auth(box, key)
     try:
         if box.smtp_port == 465:
             with smtplib.SMTP_SSL(box.smtp_host, 465, timeout=20, context=ssl.create_default_context()) as smtp:
-                smtp.login(getattr(box, "smtp_username", "") or box.username, password)
+                _smtp_auth(smtp, box, password)
                 smtp.send_message(msg)
         else:
             with smtplib.SMTP(box.smtp_host, 587, timeout=20) as smtp:
                 smtp.ehlo()
                 smtp.starttls(context=ssl.create_default_context())
                 smtp.ehlo()
-                smtp.login(getattr(box, "smtp_username", "") or box.username, password)
+                _smtp_auth(smtp, box, password)
                 smtp.send_message(msg)
     except Exception as ex:
         raise MailError("SMTP odeslání není potvrzené; ověřte schránku před opakováním") from ex

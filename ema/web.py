@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .mail_compose import clean_signature, original_reply_quote, outgoing_parts
-from .mail_service import MailError, decrypt_password, encrypt_password, preview_message, download_message_attachment, send_plain, send_composed, validate_recipients, sync_inbox, validate_mail_host, verify_imap_connection, verify_smtp_connection
+from .mail_service import MailError, decrypt_password, decrypt_mailbox_credential, encrypt_password, preview_message, download_message_attachment, send_plain, send_composed, validate_recipients, sync_inbox, validate_mail_host, verify_imap_connection, verify_smtp_connection
 from .mail_folders import (
     PAGE_SIZE, discover_folders, available_folders, ordered_folders, create_server_folder, decode_modified_utf7,
     fetch_folder_page, special_folder, move_message, move_many_messages,
@@ -39,7 +39,7 @@ from .models import (
     Task, User, make_session, now,
 )
 from .security import Forbidden, mailbox_access, organization_access, project_access
-from . import fresh_integration
+from . import fresh_integration, google_mail
 
 STAGES = ("lead", "qualified", "proposal", "negotiation", "won", "lost")
 PROJ_STATES = ("planning", "active", "paused", "completed")
@@ -517,6 +517,20 @@ def create_app(test_config=None):
         return render_hub("projects", projects=projects, eligible_orgs=orgs,
                           project_task_stats=project_task_stats)
 
+    def writable_mail_projects(box):
+        try:
+            mailbox_access(g.db, g.user.id, box.id, manage=True)
+        except Forbidden:
+            return False, []
+        projects = []
+        for candidate in base_context()["accessible_projects"]:
+            try:
+                project_access(g.db, g.user.id, candidate.id, write=True)
+                projects.append(candidate)
+            except Forbidden:
+                continue
+        return True, projects
+
     @app.get("/mail")
     @login_required
     def mail_hub():
@@ -977,9 +991,11 @@ def create_app(test_config=None):
                 flag_warning = "Pouze čtení: příznak zůstal beze změny."
             except MailError as ex:
                 flag_warning = str(ex)
+            can_link, link_projects = writable_mail_projects(box)
             content = render_template("_mail_quick_preview.html", message=msg, box=box,
                                       preview=preview, show_images=show_images,
-                                      flag_warning=flag_warning)
+                                      flag_warning=flag_warning, can_link=can_link, projects=link_projects,
+                                      project_org_names=base_context()["project_org_names"])
             return {"html": content, "read": confirmed_read, "warning": flag_warning}
         except MailError as ex:
             return {"error": str(ex)}, 422
@@ -2061,7 +2077,7 @@ def create_app(test_config=None):
 
     def mailbox_credential_ok(box):
         try:
-            return bool(decrypt_password(box.credential, app.config["MAIL_ENCRYPTION_KEY"]))
+            return bool(decrypt_mailbox_credential(box, app.config["MAIL_ENCRYPTION_KEY"]))
         except Exception:
             return False
 
@@ -2496,7 +2512,17 @@ def create_app(test_config=None):
                 writable_project_ids.add(candidate.id)
             except Forbidden:
                 continue
+        mailboxes = visible_mailboxes(g.db, g.user.id, ctx["orgs"])
+        mail_lookup = {b.id: b for b in mailboxes}
+        linked_mail = g.db.scalars(select(MailMessage).join(MailFolder, MailMessage.folder_id == MailFolder.id).where(
+            MailMessage.project_id == project.id, MailMessage.mailbox_id.in_(mail_lookup),
+            MailMessage.mailbox_id == MailFolder.mailbox_id, MailMessage.uidvalidity == MailFolder.uidvalidity,
+            MailMessage.moved.is_(False)
+        ).order_by(MailMessage.sent_at.desc(), MailMessage.id.desc()).limit(100)).all()
+        project_members = g.db.execute(select(ProjectGrant, User).join(User, ProjectGrant.user_id == User.id)
+            .where(ProjectGrant.project_id == project.id).order_by(User.name)).all() if role in ("owner","admin") else []
         return render_hub("project", project=project, tasks=rows,
+                          linked_mail=linked_mail, mail_lookup=mail_lookup, project_members=project_members,
                           project_opportunities=opps, can_edit_project=can_edit,
                           can_manage=role in ("owner", "admin"),
                           writable_orgs=writable_orgs,
@@ -2553,6 +2579,19 @@ def create_app(test_config=None):
         audit("project.grant", f"project={project_id}, user={person.id}", project.organization_id)
         g.db.commit()
         flash("Přístup k projektu uložen", "success")
+        return redirect(url_for("project_detail", project_id=project_id))
+
+    @app.post("/project/<int:project_id>/members/<int:user_id>/remove")
+    @login_required
+    def revoke_project_member(project_id, user_id):
+        project = project_or_403(project_id, admin=True)
+        grant = g.db.scalar(select(ProjectGrant).where(
+            ProjectGrant.project_id == project.id, ProjectGrant.user_id == user_id))
+        if grant:
+            g.db.delete(grant)
+            audit("project.revoke", f"project={project.id}, user={user_id}", project.organization_id)
+            g.db.commit()
+        flash("Samostatný přístup k projektu odebrán.", "success")
         return redirect(url_for("project_detail", project_id=project_id))
 
     @app.route("/org/<int:org_id>/tasks")
@@ -2717,11 +2756,10 @@ def create_app(test_config=None):
                 warning += " Změna \Seen selhala: " + str(ex)
         except MailError as ex:
             preview, warning = None, str(ex)
-        companies = g.db.scalars(select(Company).where(Company.organization_id == org_id)).all()
-        projs = g.db.scalars(select(Project).where(Project.organization_id == org_id)).all()
+        can_link, projs = writable_mail_projects(box)
         return render("mail-detail", message=msg, selected_box=box, preview=preview,
                       warning=warning, show_images=show_images, starred=r"\flagged" in (msg.flags or "").lower().split(),
-                      mail_folder_id=folder.id, companies=companies, projects=projs)
+                      mail_folder_id=folder.id, can_link=can_link, projects=projs)
 
     @app.post("/org/<int:org_id>/mail/message/<int:message_id>/link")
     @org_required
@@ -2732,12 +2770,18 @@ def create_app(test_config=None):
         box = mailbox_or_403(msg.mailbox_id)
         if box.organization_id != org_id:
             abort(403)
-        cid, pid = positive_id("company_id"), positive_id("project_id")
-        if cid and (not (c := g.db.get(Company, cid)) or c.organization_id != org_id):
+        mailbox_or_403(msg.mailbox_id, manage=True)
+        folder = g.db.get(MailFolder, msg.folder_id)
+        if msg.moved or folder is None or folder.mailbox_id != box.id or folder.uidvalidity != msg.uidvalidity:
+            abort(404)
+        raw = request.form.get("project_id")
+        if raw is None or (raw and (not raw.isascii() or not raw.isdigit() or len(raw)>18 or int(raw)<=0)):
             abort(400)
-        if pid and (not (p := g.db.get(Project, pid)) or p.organization_id != org_id):
-            abort(400)
-        msg.company_id, msg.project_id = cid, pid
+        pid = int(raw) if raw else None
+        if pid:
+            project_or_403(pid, write=True)
+        # Legacy client link is deliberately left intact; UI changes only the project.
+        msg.project_id = pid
         audit("mail.link", msg.id, org_id)
         g.db.commit()
         return redirect(url_for("mail_detail", org_id=org_id, message_id=message_id))
@@ -2801,6 +2845,7 @@ def create_app(test_config=None):
                 MailboxConnectionCheck.mailbox_id == box.id)) if ready else None
             return render("mailbox-edit", box=box, connection_check=connection,
                           connection_ready=ready, credential_ok=mailbox_credential_ok(box),
+                          google_available=google_mail.configured(), google_active=google_mail.is_oauth(box),
                           signature_preview=clean_signature(box.signature_html or ""))
         password = request.form.get("password", "")
         try:
@@ -2823,6 +2868,12 @@ def create_app(test_config=None):
         smtp_port = positive_id("smtp_port") or 465
         if smtp_port not in (465, 587):
             abort(400, description="SMTP pouze 465 nebo 587")
+        if google_mail.is_oauth(box) and not password and (
+            address.lower() != box.address.lower() or username.lower() != address.lower() or
+            (field("smtp_username") or username).lower() != address.lower() or
+            imap_host.lower() != "imap.gmail.com" or smtp_host.lower() != "smtp.gmail.com"):
+            flash("Google OAuth je vázán na původní Gmail účet a servery. Nejdříve obnov způsob přihlášení.", "error")
+            return redirect(url_for("edit_mailbox", org_id=org_id, box_id=box_id))
         changed_identity = (address.lower() != box.address.lower() or
                             username != box.username or imap_host != box.imap_host)
         if changed_identity and g.db.scalar(select(MailMessage.id).where(
@@ -2856,6 +2907,60 @@ def create_app(test_config=None):
         g.db.commit()
         flash("Nastavení schránky uloženo. Heslo bylo změněno jen při jeho zadání.", "success")
         return redirect(url_for("edit_mailbox", org_id=org_id, box_id=box_id))
+
+    @app.post("/org/<int:org_id>/mail/<int:box_id>/google")
+    @org_admin
+    def google_mail_start(org_id, box_id):
+        box = mailbox_or_403(box_id, manage=True)
+        if box.organization_id != org_id:
+            abort(403)
+        try:
+            state, verifier, destination = google_mail.start(box)
+        except (google_mail.GoogleOAuthError, ValueError) as ex:
+            flash(str(ex) if isinstance(ex,google_mail.GoogleOAuthError) else "Google OAuth není nakonfigurováno.", "error")
+            return redirect(url_for("edit_mailbox", org_id=org_id, box_id=box_id))
+        session["gmail_oauth"] = {"state":state, "verifier":verifier, "uid":g.user.id,
+                                 "org":org_id, "box":box_id, "expires":time()+600,
+                                 "credential_sha":hashlib.sha256(box.credential.encode()).hexdigest()}
+        return redirect(destination, code=303)
+
+    @app.get("/mail/google/callback")
+    @login_required
+    def google_mail_callback():
+        pending = session.pop("gmail_oauth", None)
+        state = request.args.get("state","")
+        if not isinstance(pending,dict) or pending.get("uid") != g.user.id or pending.get("expires",0) < time() or not secrets.compare_digest(pending.get("state",""), state):
+            abort(400, description="Google autorizace vypršela nebo nesouhlasí. Zopakuj připojení.")
+        org_id, box_id = pending["org"], pending["box"]
+        try:
+            organization_access(g.db, g.user.id, org_id, admin=True)
+        except Forbidden:
+            abort(403)
+        box = mailbox_or_403(box_id, manage=True)
+        if box.organization_id != org_id:
+            abort(403)
+        destination = url_for("edit_mailbox", org_id=org_id, box_id=box_id)
+        if request.args.get("error") or not request.args.get("code"):
+            flash("Google autorizace nebyla dokončena. Dosavadní údaje zůstaly zachované.", "error")
+            return redirect(destination, code=303)
+        if hashlib.sha256(box.credential.encode()).hexdigest() != pending["credential_sha"]:
+            flash("Přístupové údaje se mezitím změnily. Zopakuj autorizaci.", "error")
+            return redirect(destination, code=303)
+        try:
+            refresh = google_mail.exchange(request.args["code"], pending["verifier"], box)
+            box.credential = google_mail.PREFIX + encrypt_password(refresh, app.config["MAIL_ENCRYPTION_KEY"])
+        except (google_mail.GoogleOAuthError, MailError, ValueError) as ex:
+            flash(str(ex) if isinstance(ex,(google_mail.GoogleOAuthError,MailError)) else "Google údaje se nepodařilo bezpečně uložit.", "error")
+            return redirect(destination, code=303)
+        box.status, box.sync_error = "not_synced", ""
+        if connection_check_schema_ready():
+            check = g.db.scalar(select(MailboxConnectionCheck).where(MailboxConnectionCheck.mailbox_id == box.id))
+            if check:
+                g.db.delete(check)
+        audit("mailbox.google_authorized", box.id, org_id)
+        g.db.commit()
+        flash("Google účet autorizován. Ověř IMAP a SMTP.", "success")
+        return redirect(destination, code=303)
 
     @app.post("/org/<int:org_id>/mail/<int:box_id>/check")
     @org_admin
@@ -3144,6 +3249,28 @@ def create_app(test_config=None):
         finally:
             db.close()
 
+    @app.cli.command("mailbox-inventory")
+    @click.option("--user-id", type=int, default=1)
+    def mailbox_inventory(user_id):
+        """Read-only LOCAL inventory. Never print keys or encrypted credentials."""
+        with SessionLocal() as db:
+            click.echo(f"Users: {db.scalar(select(func.count(User.id)))}")
+            user = db.get(User, user_id)
+            click.echo(f"User #{user_id}: " + ("active" if user and user.active else "missing/inactive"))
+            for box in db.scalars(select(Mailbox).order_by(Mailbox.id)):
+                org = db.get(Organization, box.organization_id)
+                visible = False
+                reason = "inactive/missing organization or user"
+                if org and org.active and user and user.active:
+                    try:
+                        mailbox_access(db, user_id, box.id)
+                        visible, reason = True, "authorized"
+                    except Forbidden:
+                        reason = "missing membership or mailbox grant"
+                pref = db.scalar(select(MailboxView).where(MailboxView.mailbox_id==box.id, MailboxView.user_id==user_id))
+                included = not pref or pref.included
+                click.echo(f"#{box.id} {box.label} | {box.address} | org={box.organization_id} ({org.name if org else '-'}) | owner={box.owner_id} | visible={int(visible)} ({reason}) | combined={int(included)}")
+
     @app.cli.command("check-mail-credentials")
     def check_mail_credentials():
         """Read-only diagnostic; never output any credential or key."""
@@ -3162,7 +3289,7 @@ def create_app(test_config=None):
         with SessionLocal() as db:
             for box in db.scalars(select(Mailbox).order_by(Mailbox.id)):
                 try:
-                    decrypt_password(box.credential, key)
+                    decrypt_mailbox_credential(box, key)
                     status = "decrypt OK"
                 except Exception:
                     status = "decrypt FAILED"
