@@ -142,8 +142,10 @@ def engine_sso(base,key,path,payload):
 def central_link(base,key,payload):
     if base.rstrip("/")!="https://aiengine.freshcrackers.cz":
         raise ValueError("Neplatná adresa Fresh Key.")
+    service=current_app.config["EMA_FRESH_WORK_SECRET"]
+    if len(service)<32:raise ValueError("Chybí ověřený servisní konektor Emy.")
     req=Request(base.rstrip("/")+"/v1/fresh-key/central-link",data=json.dumps(payload).encode(),
-        headers={"Authorization":"Bearer "+key,"X-Fresh-App":"ema","Content-Type":"application/json"},method="POST")
+        headers={"Authorization":"Bearer "+key,"X-Fresh-App":"ema","X-Fresh-Work-Service":service,"Content-Type":"application/json"},method="POST")
     try:
         with build_opener(NoRedirect()).open(req,timeout=12) as res:
             data=json.loads(res.read(16000))

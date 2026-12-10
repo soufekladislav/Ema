@@ -137,7 +137,7 @@ def test_central_fresh_key_connection_uses_authenticated_local_user(client):
         assert client.get("/account/fresh-key/central").status_code==303
         link.assert_not_called()
         assert login(client,"alice@example.cz","a-password-12345").status_code==303
-        with patch("ema.web.reveal_connector_key",return_value="operator-key"),patch("ema.web.AssistantError",ValueError):
+        with patch("ema.web.reveal_connector_key",return_value="operator-key"):
             client.application.config.update(EMA_AI_ENGINE_API_KEY="operator-key",EMA_AI_ALLOWED_EMAILS="alice@example.cz")
             result=client.get("/account/fresh-key/central")
         assert result.status_code==303
