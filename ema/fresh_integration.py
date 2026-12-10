@@ -139,20 +139,55 @@ def engine_sso(base,key,path,payload):
         raise ValueError("Fresh Key odmítl propojení (HTTP "+str(exc.code)+").") from None
 
 
-def central_link(base,key,payload):
+FRESH_KEY_FAILURES = {
+    "service_missing": "V Emě chybí EMA_FRESH_WORK_SECRET.",
+    "service_mismatch": "Servisní klíče Emy a AI Engine se neshodují nebo nejsou nastavené.",
+    "connector_invalid": "AI Engine odmítl API konektor Emy.",
+    "connector_namespace": "API konektor není určený pro Emu nebo jde o klíč Fresh Chat.",
+    "identity_mismatch": "Přihlášený účet Emy neodpovídá ověřenému Fresh účtu.",
+    "code_invalid": "Připojovací kód je neplatný, již použitý nebo vypršel.",
+    "binding_conflict": "Účet je již propojen s jinou identitou; ověř existující vazby.",
+    "engine_unavailable": "AI Engine není dostupný nebo nevrátil platnou odpověď.",
+    "engine_key_missing": "API konektor Emy není ověřený nebo jej nelze rozšifrovat.",
+}
+
+class FreshKeyLinkError(ValueError):
+    def __init__(self, code):
+        self.code = code if code in FRESH_KEY_FAILURES else "engine_unavailable"
+        super().__init__(FRESH_KEY_FAILURES[self.code])
+
+def central_request(base,key,payload,path):
     if base.rstrip("/")!="https://aiengine.freshcrackers.cz":
-        raise ValueError("Neplatná adresa Fresh Key.")
+        raise FreshKeyLinkError("engine_unavailable")
     service=current_app.config["EMA_FRESH_WORK_SECRET"]
-    if len(service)<32:raise ValueError("Chybí ověřený servisní konektor Emy.")
-    req=Request(base.rstrip("/")+"/v1/fresh-key/central-link",data=json.dumps(payload).encode(),
+    if len(service)<32:raise FreshKeyLinkError("service_missing")
+    req=Request(base.rstrip("/")+"/v1/fresh-key/"+path,data=json.dumps(payload).encode(),
         headers={"Authorization":"Bearer "+key,"X-Fresh-App":"ema","X-Fresh-Work-Service":service,"Content-Type":"application/json"},method="POST")
     try:
         with build_opener(NoRedirect()).open(req,timeout=12) as res:
             data=json.loads(res.read(16000))
         if not isinstance(data,dict) or data.get("ok") is not True:
-            raise ValueError("Fresh Key operaci nepotvrdil.")
+            raise FreshKeyLinkError("engine_unavailable")
+        return data
     except HTTPError as exc:
-        raise ValueError("Fresh Key odmítl připojení.") from None
+        code = {401:"connector_invalid",403:"connector_namespace",409:"binding_conflict"}.get(exc.code,"engine_unavailable")
+        try:
+            error=json.loads(exc.read(4096))
+            if error.get("error_code") in FRESH_KEY_FAILURES:
+                code=error["error_code"]
+        except (ValueError,TypeError,AttributeError,OSError):
+            pass
+        raise FreshKeyLinkError(code) from None
+    except FreshKeyLinkError:
+        raise
+    except Exception:
+        raise FreshKeyLinkError("engine_unavailable") from None
+
+def central_link(base,key,payload):
+    return central_request(base,key,payload,"central-link")
+
+def central_health(base,key):
+    return central_request(base,key,{},"ema/health")
 
 
 def pair_with_chat(code,db):

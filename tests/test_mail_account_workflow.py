@@ -10,7 +10,9 @@ def test_mail_settings_create_edit_and_access(web_client, monkeypatch):
     monkeypatch.setattr("ema.web.validate_mail_host", lambda host: host)
     login(client,"owner")
     oid=client.application.ids["org"]
-    page=client.get("/mail/accounts")
+    legacy=client.get("/mail/accounts")
+    assert legacy.status_code==303 and legacy.location.endswith("/account#mail-accounts")
+    page=client.get("/account")
     assert page.status_code==200 and "Připojit schránku".encode() in page.data
     payload={"csrf_token":csrf(client),"organization_id":str(oid),"address":"new@example.cz",
              "label":"New mailbox","password":"test-password","imap_host":"imap.example.cz",
@@ -34,6 +36,6 @@ def test_mail_settings_create_edit_and_access(web_client, monkeypatch):
         assert len(db.scalars(select(Mailbox).where(Mailbox.address=="new@example.cz")).all())==1
     guest=client.application.test_client()
     login(guest,"guest")
-    assert b"new@example.cz" not in guest.get("/mail/accounts").data
+    assert b"new@example.cz" not in guest.get("/account").data
     assert guest.post("/mail/accounts",data={**payload,"csrf_token":csrf(guest)}).status_code==403
     assert guest.get(edit).status_code==403

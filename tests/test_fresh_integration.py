@@ -145,3 +145,14 @@ def test_central_fresh_key_connection_uses_authenticated_local_user(client):
         assert link.call_args.args[2]=={"code":code,"external_user_id":"1","email":"alice@example.cz"}
         assert "notice=worker_connected" in result.headers["Location"]
         assert client.get("/account/fresh-key/central").status_code==400
+
+
+def test_central_failure_has_safe_reason(client):
+    from ema.fresh_integration import FreshKeyLinkError
+    code="b"*56
+    assert login(client,"alice@example.cz","a-password-12345").status_code==302
+    client.application.config.update(EMA_AI_ENGINE_API_KEY="operator-key",EMA_AI_ALLOWED_EMAILS="alice@example.cz")
+    client.get("/account/fresh-key/central?code="+code)
+    with patch("ema.fresh_integration.central_link",side_effect=FreshKeyLinkError("service_mismatch")):
+        result=client.get("/account/fresh-key/central")
+    assert result.status_code==303 and "ema_error=service_mismatch" in result.headers["Location"]
