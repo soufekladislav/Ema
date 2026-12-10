@@ -1,0 +1,39 @@
+{
+  "version": "1.0.0",
+  "kind": "fresh-feedback-source-overlay",
+  "archive": "ema-fresh-feedback-v1.zip",
+  "source_commit": "7586de1ca4705bc72c6f764bac4a735acf8ba64e",
+  "previous_source_commit": "e809ff3d30192fb68504b5306d0374e13c16ae8e",
+  "sha256": "3a7be2227bb55f37a21fd01fc238569ea1a95fa930be898bc3764297898467ee",
+  "database_migration": false,
+  "files": {
+    "ema/fresh_feedback.py": {
+      "sha256": "a19a2fbd9a6e7efd6ad53db6ddf8f3381e14ff2e9d6a0fc4a4094579e5aaad4a",
+      "previous_sha256": null
+    },
+    "ema/web.py": {
+      "sha256": "4da9717bce7845ff428b2df2dc880a48742c57c751ef6c7a5fde97dfe8275192",
+      "previous_sha256": "881f82a3362cbf0e339842fbdf500ccb31d1b4aab9665c0e2ec0fe21511360f0"
+    },
+    "templates/base.html": {
+      "sha256": "db5f070de77569ad6eab9dfe66998a5172f732374928c12b692c9ea4a4d0f079",
+      "previous_sha256": "987205b56d934a0aae08777c1ea76b879a9d13c922bbfeab1d15c24358c285c6"
+    },
+    "templates/fresh_feedback.html": {
+      "sha256": "ee0130ea4edd20e5c73c42d36ad132487f9c62757d579af86242a56ee8e04468",
+      "previous_sha256": null
+    },
+    "static/fresh-feedback.js": {
+      "sha256": "259a69b86d2ade3a700da1ad1623c27e4e5609688f49e17a720505c94fc279aa",
+      "previous_sha256": null
+    },
+    "static/fresh-feedback.css": {
+      "sha256": "4cc505460327d7612fd1aab6ffb31065c868474c94f4c46cbd6e64379852292a",
+      "previous_sha256": null
+    },
+    "static/fresh-feedback-page.css": {
+      "sha256": "0c9cf9cb732acc7492917e992e0d0b11cf67730f5ae98f3e23e3997e132d1306",
+      "previous_sha256": null
+    }
+  }
+}
