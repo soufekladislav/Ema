@@ -2059,6 +2059,37 @@ def create_app(test_config=None):
         g.db.commit()
         return task_redirect(task)
 
+    def mailbox_credential_ok(box):
+        try:
+            return bool(decrypt_password(box.credential, app.config["MAIL_ENCRYPTION_KEY"]))
+        except Exception:
+            return False
+
+    @app.route("/mail/accounts", methods=["GET", "POST"])
+    @login_required
+    def mail_accounts():
+        ctx, _, _ = current_scope()
+        boxes = visible_mailboxes(g.db, g.user.id, ctx["orgs"])
+        admin_ids = set(g.db.scalars(select(Membership.organization_id).where(
+            Membership.user_id == g.user.id, Membership.role.in_(("owner", "admin"))
+        )).all())
+        admin_orgs = [o for o in ctx["orgs"] if o.id in admin_ids]
+        if request.method == "POST":
+            oid = positive_id("organization_id")
+            if oid not in {o.id for o in admin_orgs}:
+                abort(403)
+            return add_mailbox(oid)
+        checks = {}
+        if boxes and connection_check_schema_ready():
+            checks = {c.mailbox_id: c for c in g.db.scalars(
+                select(MailboxConnectionCheck).where(
+                    MailboxConnectionCheck.mailbox_id.in_([b.id for b in boxes])))}
+        # Only administrators of the owning firm see technical credential status.
+        credential_ok = {b.id: mailbox_credential_ok(b) for b in boxes if b.organization_id in admin_ids}
+        return render_hub("mail-accounts", account_mailboxes=sorted(boxes, key=lambda b: b.label.casefold()),
+                          admin_orgs=admin_orgs, admin_ids=admin_ids, checks=checks,
+                          credential_ok=credential_ok, org_names={o.id:o.name for o in ctx["orgs"]})
+
     @app.get("/account")
     @login_required
     def account_hub():
@@ -2624,17 +2655,23 @@ def create_app(test_config=None):
             encrypted = encrypt_password(password, app.config["MAIL_ENCRYPTION_KEY"])
         except (MailError, ValueError) as ex:
             flash(str(ex), "error")
-            return redirect(url_for("settings", org_id=org_id))
+            return redirect(url_for("mail_accounts"))
         smtp_port = positive_id("smtp_port") or 465
         if smtp_port not in (465, 587):
             abort(400, description="SMTP pouze 465 nebo 587")
+        address = required("address")
+        if g.db.scalar(select(Mailbox.id).where(Mailbox.organization_id == org_id,
+                                                func.lower(Mailbox.address) == address.lower()).limit(1)):
+            flash("Tato schránka již ve vybrané firmě existuje. Uprav její nastavení.", "error")
+            return redirect(url_for("mail_accounts"))
         box = Mailbox(organization_id=org_id, owner_id=g.user.id, label=required("label", 120),
-                      address=required("address"), username=required("username"), smtp_username=field("smtp_username") or required("username"), imap_host=imap_host,
+                      address=address, username=field("username") or address, smtp_username=field("smtp_username") or field("username") or address, imap_host=imap_host,
                       imap_port=993, smtp_host=smtp_host, smtp_port=smtp_port, credential=encrypted)
         g.db.add(box)
         audit("mailbox.create", box.address, org_id)
         g.db.commit()
-        return redirect(url_for("settings", org_id=org_id))
+        flash("Schránka uložena. Nyní ověř IMAP a SMTP.", "success")
+        return redirect(url_for("edit_mailbox", org_id=org_id, box_id=box.id))
 
     @app.post("/org/<int:org_id>/mail/<int:box_id>/sync")
     @org_required
@@ -2763,7 +2800,7 @@ def create_app(test_config=None):
             connection = g.db.scalar(select(MailboxConnectionCheck).where(
                 MailboxConnectionCheck.mailbox_id == box.id)) if ready else None
             return render("mailbox-edit", box=box, connection_check=connection,
-                          connection_ready=ready,
+                          connection_ready=ready, credential_ok=mailbox_credential_ok(box),
                           signature_preview=clean_signature(box.signature_html or ""))
         password = request.form.get("password", "")
         try:
@@ -2818,7 +2855,7 @@ def create_app(test_config=None):
         audit("mailbox.update", str(box.id), org_id)
         g.db.commit()
         flash("Nastavení schránky uloženo. Heslo bylo změněno jen při jeho zadání.", "success")
-        return redirect(url_for("settings", org_id=org_id))
+        return redirect(url_for("edit_mailbox", org_id=org_id, box_id=box_id))
 
     @app.post("/org/<int:org_id>/mail/<int:box_id>/check")
     @org_admin
