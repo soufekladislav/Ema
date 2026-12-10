@@ -572,3 +572,35 @@ def test_trash_rejects_inbox_even_if_stale_list_flag_says_trash(state, monkeypat
         with pytest.raises(MailError,match="Příchozí poštu"):
             preview_trash_all(db,box,"key",folder)
         assert not fake.deleted and not fake.full_expunge
+
+
+def test_full_server_counts_and_external_delete_reconcile_index(state,monkeypatch):
+    engine,bid,fid=state
+    fake=FakeImap(count=125)
+    fake.seen_uids=set(range(1,101))
+    monkeypatch.setattr("ema.mail_folders._connect",lambda *a:fake)
+    with Session(engine) as db:
+        box,folder=db.get(Mailbox,bid),db.get(MailFolder,fid)
+        first=fetch_folder_page(db,box,"key",folder)
+        assert len(first["uids"])==50
+        assert first["server_total"]==125 and first["server_unread"]==25
+        assert box.server_counts_at is not None
+        row=db.scalar(select(MailMessage).where(MailMessage.uid==125))
+        fake.deleted_existing.add(125)
+        page=fetch_folder_page(db,box,"key",folder)
+        assert row.id in page["removed_ids"] and row.moved
+        assert page["server_total"]==124 and page["server_unread"]==24
+        assert not fake.moved and not fake.deleted and not fake.uid_expunge
+
+def test_missing_source_uid_does_not_copy_or_move(state,monkeypatch):
+    engine,bid,fid=state
+    fake=FakeImap(count=3)
+    monkeypatch.setattr("ema.mail_folders._connect",lambda *a:fake)
+    with Session(engine) as db:
+        box,folder=db.get(Mailbox,bid),db.get(MailFolder,fid)
+        fetch_folder_page(db,box,"key",folder)
+        row=db.scalar(select(MailMessage).where(MailMessage.uid==3))
+        fake.deleted_existing.add(3)
+        with pytest.raises(MailError,match="zdrojové"):
+            move_message(db,box,"key",row,"trash")
+        assert not fake.moved and not fake.copied
