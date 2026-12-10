@@ -248,6 +248,8 @@ class Mailbox(Base):
     last_sync: Mapped[datetime | None] = mapped_column(DateTime)
     # Snapshot of IMAP INBOX message count; not the size of our metadata index.
     server_message_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    server_unread_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    server_counts_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     __table_args__ = (Index("ix_mailbox_org", "organization_id"),)
 

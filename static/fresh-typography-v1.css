@@ -1,0 +1,36 @@
+/* Fresh Typography v1.0.0 – Ema adapter.
+   Source: Karel app/static/library/fresh-typography/v1/README.md and typography.css.
+   Exact common tokens; preserve layout, icon sizes, received email iframe and branding. */
+:root{--fc-type-base:14px;--fc-type-ui:13px;--fc-type-meta:12px;--fc-type-h3:15px;--fc-type-h2:16px;--fc-type-h1:clamp(23px,3vw,30px);--fc-line-height:1.55;font-family:Poppins,system-ui,sans-serif;font-size:var(--fc-type-base);line-height:var(--fc-line-height);font-synthesis:none}
+html,body{font-family:Poppins,system-ui,sans-serif;font-size:var(--fc-type-base);line-height:var(--fc-line-height)}
+body[class^="ema-screen-"] :is(button,input,textarea,select){font-family:inherit}
+body[class^="ema-screen-"] h1{font-size:var(--fc-type-h1)!important;line-height:1.25;font-weight:650;letter-spacing:-.03em;overflow-wrap:anywhere}
+body[class^="ema-screen-"] h2{font-size:var(--fc-type-h2)!important;line-height:1.4;font-weight:650;overflow-wrap:anywhere}
+body[class^="ema-screen-"] h3{font-size:var(--fc-type-h3)!important;line-height:1.45;overflow-wrap:anywhere}
+body[class^="ema-screen-"] h4{font-size:var(--fc-type-base);line-height:1.45}
+body[class^="ema-screen-"] :is(p,.muted){line-height:1.6}
+body[class^="ema-screen-"] :is(.btn,.navitem,.main-nav a,.ema-toolbar-button,.ema-login-btn,label,details>summary){font-size:var(--fc-type-ui);font-weight:600}
+body[class^="ema-screen-"] :is(.btn,.main-nav a,label,details>summary){overflow-wrap:anywhere}
+body[class^="ema-screen-"] :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea){font-size:var(--fc-type-base);min-width:0}
+body[class^="ema-screen-"] :is(small,.small,.status,.eyebrow,.ema-eyebrow,.ema-mail-toolbar-hint,.ema-mail-hub-sidebar-header,.ema-mail-hub-sidebar-header small,.ema-mailbox-content .ema-mail-filter small,.ema-mail-item small,.ema-mail-time,.ema-task-counts,.ema-task-counts>span,.ema-task-counts>strong,.ema-task-compact-context,.ema-task-compact-term,.ema-task-compact-term time,.ema-task-term-label,.ema-task-field-label,.ema-dashboard-task small,.ema-dashboard-project small,.ema-dashboard-task>span,.ema-dashboard-task-name .ema-dashboard-task-project,.ema-dashboard-task .ema-dashboard-due,.ema-crm-origin,.ema-crm-metric span,.ema-crm-company-source dl,.project-tile .project-company,.project-nav-item small,.sidebar-hero span,.sidebar .label,.fresh-search-status,.fresh-search-items small){font-size:var(--fc-type-meta)!important}
+body[class^="ema-screen-"] :is(.ema-mailbox-content .ema-mail-filter strong,.ema-mail-item .ema-mail-from,.ema-mail-item .ema-mail-subject,.ema-dashboard-task,.ema-dashboard-project,.ema-task-compact-title,.ema-task-field-value,.ema-task-description,.ema-task-compact-description p,.ema-crm-edit summary,.ema-crm-company-source summary){font-size:var(--fc-type-ui)!important;line-height:var(--fc-line-height)}
+body[class^="ema-screen-"] :is(.ema-mailbox-content .ema-mail-filter small,.ema-mailbox-content .ema-mail-filter strong,.ema-task-field-value,.ema-task-description,.ema-crm-origin){overflow-wrap:anywhere}
+body[class^="ema-screen-"] .ema-mailbox-content .ema-mail-filter small{white-space:normal;line-height:1.45}
+body[class^="ema-screen-"] .ema-mail-item :is(.ema-mail-from,.ema-mail-subject){font-weight:500}
+body[class^="ema-screen-"] .is-unread .ema-mail-item :is(.ema-mail-from,.ema-mail-subject){font-weight:600}
+body[class^="ema-screen-"] .ema-mail-search select[name=scope]{max-width:180px;font-size:var(--fc-type-ui)}
+body[class^="ema-screen-"] .ema-mail-search-summary{font-size:var(--fc-type-ui)}
+body[class^="ema-screen-"] .ema-mail-search-summary small{font-size:var(--fc-type-meta)}
+body[class^="ema-screen-"] :is(.card,.list-row,.ema-card-actions,.ema-task-field-value){min-width:0}
+body[class^="ema-screen-"] :is(.card,.list-row,.ema-card-actions) :is(p,small,strong){overflow-wrap:anywhere}
+body[class^="ema-screen-"] .ema-card-actions{flex-wrap:wrap}
+body[class^="ema-screen-"] :focus-visible{outline:2px solid #799e28;outline-offset:2px}
+@media(max-width:760px){
+ body[class^="ema-screen-"] :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea){font-size:16px!important;max-width:100%}
+ body[class^="ema-screen-"] .ema-mail-search{flex-wrap:wrap}
+ body[class^="ema-screen-"] .ema-mail-search select[name=scope]{max-width:100%;flex:1 1 100%;order:1}
+ body[class^="ema-screen-"] .ema-mail-search input[type=search]{flex:1 1 150px}
+ body[class^="ema-screen-"] .ema-mail-item .ema-mail-subject{white-space:normal;overflow-wrap:anywhere}
+ body[class^="ema-screen-"] .ema-mail-hub-sidebar-header{flex-wrap:wrap}
+ body[class^="ema-screen-"] .ema-topbar .ema-global-filter .btn{font-size:0!important}
+}

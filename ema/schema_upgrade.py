@@ -69,6 +69,12 @@ def upgrade_schema(engine):
         if "server_message_count" not in existing:
             conn.execute(text("ALTER TABLE mailboxes ADD COLUMN server_message_count INTEGER NULL"))
             applied.append("mailboxes.server_message_count")
+        if "server_unread_count" not in existing:
+            conn.execute(text("ALTER TABLE mailboxes ADD COLUMN server_unread_count INTEGER NULL"))
+            applied.append("mailboxes.server_unread_count")
+        if "server_counts_at" not in existing:
+            conn.execute(text("ALTER TABLE mailboxes ADD COLUMN server_counts_at DATETIME NULL"))
+            applied.append("mailboxes.server_counts_at")
     inspector = inspect(engine)
     if inspector.has_table("mail_folders"):
         columns = {col["name"] for col in inspector.get_columns("mail_folders")}

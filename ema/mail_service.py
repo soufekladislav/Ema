@@ -234,25 +234,23 @@ def sync_inbox(db, box, key, limit=30):
             db.flush()
         elif folder.uidvalidity != uidvalidity:
             folder.uidvalidity, folder.last_uid = uidvalidity, 0
+        from .mail_folders import search_uids, reconcile_index, update_inbox_counts
+        visible=search_uids(client,"UNDELETED")
+        reconcile_index(db,box,folder,uidvalidity,visible)
+        update_inbox_counts(client,box,folder,visible)
         initial = folder.last_uid == 0
-        if initial:
-            typ, search = client.uid("SEARCH", None, "ALL")  # UID list only, no message data
-        else:
-            typ, search = client.uid("SEARCH", None, "UID", f"{folder.last_uid + 1}:*")
-        if typ != "OK":
-            raise MailError("Server odmítl UID SEARCH")
-        found = sorted({int(x) for x in (search[0] or b"").split() if x.isdigit() and int(x) > folder.last_uid})
+        found = sorted(uid for uid in visible if uid > folder.last_uid)
         ids = (found[-limit:] if initial else found[:limit])  # initial sync starts with newest messages
-        for uid in ids:
-            typ, item = client.uid("FETCH", str(uid), "(FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE MESSAGE-ID)])")
-            if typ != "OK":
-                raise MailError("Chyba při čtení hlaviček")
-            message = parse_metadata(item, uid, box.id, folder.id, uidvalidity)
-            old = db.scalar(select(MailMessage.id).where(MailMessage.folder_id == folder.id, MailMessage.uidvalidity == uidvalidity, MailMessage.uid == uid))
-            if not old:
-                db.add(message)
-                count += 1
-            folder.last_uid = uid
+        from .mail_folders import fetch_indexed_headers
+        already=set(db.scalars(select(MailMessage.uid).where(MailMessage.folder_id==folder.id,
+            MailMessage.uidvalidity==uidvalidity,MailMessage.uid.in_(ids))))
+        refresh=sorted(visible)[-min(limit,50):]
+        requested=sorted(set(ids)|set(refresh))
+        saved=fetch_indexed_headers(db,box,folder,uidvalidity,requested,client)
+        if not set(ids).issubset(saved):
+            raise MailError("IMAP změnil seznam zpráv během synchronizace. Obnov složku.")
+        count=len(set(ids)-already)
+        if ids:folder.last_uid=max(folder.last_uid,max(ids))
         box.status, box.sync_error, box.last_sync = "ok", "", now()
         db.commit()
         return count

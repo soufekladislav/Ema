@@ -59,3 +59,45 @@ def test_preview_failure_is_recorded_without_private_data(seeded,monkeypatch):
     with Session(client.application.extensions["ema_engine"]) as db:
         incident=db.scalar(select(OpsIncident).where(OpsIncident.category=="mail_preview_failed"))
         assert incident is not None and incident.endpoint=="mail_quick_preview"
+
+
+def test_remote_search_indexes_older_matches_in_batches_without_trash(seeded,monkeypatch):
+    from sqlalchemy.orm import Session
+    from sqlalchemy import select
+    from ema.models import MailFolder,MailMessage
+    from tests.test_mail_folders import FakeImap
+    class SearchImap(FakeImap):
+        def response(self,name):return "UIDVALIDITY",[b"9"]
+        def uid(self,action,*args):
+            if action=="SEARCH" and "TEXT" in args:
+                return "OK",[b" ".join(str(i).encode() for i in range(1,121))]
+            return super().uid(action,*args)
+    fake=SearchImap(count=120)
+    monkeypatch.setattr("ema.mail_search._connect",lambda *a:fake)
+    client=seeded
+    login(client,"owner")
+    with Session(client.application.extensions["ema_engine"]) as db:
+        trash=MailFolder(mailbox_id=client.ids_v1["box"],name="Trash",uidvalidity=9,special_use=r"\Trash")
+        db.add(trash);db.flush()
+        db.add(MailMessage(mailbox_id=trash.mailbox_id,folder_id=trash.id,uidvalidity=9,uid=99,
+                           subject="Do not show trash",sender="body-only@example.cz"))
+        db.commit()
+    url="/mail?box="+str(client.ids_v1["box"])+"&q=body-only"
+    page=client.get(url)
+    assert page.status_code==200 and b"120 shod" in page.data and b"69" in page.data
+    assert b"Do not show trash" not in page.data
+    assert b"Test item 120" in page.data
+    client.get(url);page=client.get(url)
+    assert b"120 shod" in page.data
+    with Session(client.application.extensions["ema_engine"]) as db:
+        inbox=db.scalar(select(MailFolder).where(MailFolder.mailbox_id==client.ids_v1["box"],MailFolder.name=="INBOX"))
+        assert len(db.scalars(select(MailMessage).where(MailMessage.folder_id==inbox.id)).all())==120
+    assert not fake.moved and not fake.deleted
+
+def test_typography_is_global_and_versioned(seeded):
+    client=seeded
+    login(client,"owner")
+    for path in ("/mail","/account","/projects","/tasks"):
+        assert b"fresh-typography-v1.css" in client.get(path).data
+    css=client.get("/static/fresh-typography-v1.css").data
+    assert b"--fc-type-meta:12px" in css and b"--fc-type-base:14px" in css
