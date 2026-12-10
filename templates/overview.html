@@ -248,7 +248,8 @@
       <strong class="ema-mail-current-label">{{ folder_names.get(selected_folder.id, 'Doručené') if selected_folder else 'Všechny příchozí' }}</strong>
       <form class="fresh-search ema-mail-search" id="ema-mail-search" data-fresh-search data-suggest-url="{{ url_for('mail_search') }}" data-csrf="{{ csrf_token() }}" method="get" action="{{ url_for('mail_hub') }}">
         {% if selected_box %}<input type="hidden" name="box" value="{{ selected_box.id }}" data-search-scope="number">{% endif %}
-        {% if selected_folder %}<input type="hidden" name="folder" value="{{ selected_folder.id }}">{% endif %}
+        {% if selected_folder %}<input type="hidden" name="folder" value="{{ selected_folder.id }}" data-search-scope="number">{% endif %}
+        <select name="scope" aria-label="Rozsah hledání" data-search-scope="text"><option value="current" {{ 'selected' if not all_folders else '' }}>Aktuální složka</option><option value="all" {{ 'selected' if all_folders else '' }}>Všechny složky bez Koše</option></select>
         <input type="search" name="q" value="{{ search_q }}" placeholder="Hledat v e-mailech…" aria-label="Hledat odesílatele, příjemce, předmět a obsah" aria-controls="ema-mail-search-results" aria-expanded="false" autocomplete="off" maxlength="160">
         <button class="btn" type="submit">Hledat</button>
         {% if search_q %}<a class="btn" href="{{ url_for('mail_hub',box=selected_box.id if selected_box else none,folder=selected_folder.id if selected_folder else none) }}" aria-label="Zrušit filtr">×</a>{% endif %}
@@ -296,7 +297,9 @@
               <a class="ema-mail-filter {{ 'active' if selected_box and selected_box.id == b.id else '' }}" href="{{ url_for('mail_hub', box=b.id) }}">
                 <strong>{{ b.label }}</strong>
                 <small>{{ b.address }}</small>
-                <small data-mailbox-count="{{ b.id }}"><strong>{{ indexed[0] }}</strong> nepřečtených · {{ indexed[1] }} v přehledu</small>
+                <small data-mailbox-count="{{ b.id }}" title="Počty INBOX ze serveru; načtené hlavičky jsou pouze lokální index.">
+                  {% if b.server_counts_at and b.status != 'error' %}{{ b.server_unread_count if b.server_unread_count is not none else '—' }} nepřečtených · {{ b.server_message_count }} celkem{% else %}Počty IMAP neověřeny{% endif %} · {{ indexed[1] }} načteno
+                </small>
                 {% if b.status == 'error' %}<small class="ema-sync-error">Chyba IMAP</small>{% endif %}
               </a>
               <form method="post" action="{{ url_for('toggle_mailbox_inclusion', box_id=b.id) }}" class="ema-mailbox-visibility-form">
@@ -362,14 +365,18 @@
           <div class="ema-mail-sync-errorbar" role="alert">{{ selected_box.sync_error }}</div>
         {% endif %}
         {% if search_q %}
-        <div class="ema-mail-search-summary"><strong>Výsledky pro „{{ search_q }}“ · {{ search_count }} zpráv</strong><small>Prohledává všechny načtené složky zahrnutých schránek; obsah se ověřuje na IMAP.</small>
-        {% if search_warnings %}<details><summary>Výsledky mohou být neúplné</summary>{% for warning in search_warnings %}<p>{{ warning }}</p>{% endfor %}</details>{% endif %}</div>
+        <div class="ema-mail-search-summary"><strong>Výsledky pro „{{ search_q }}“ · {{ search_count }} načteno</strong>
+        <small>{{ 'Všechny složky bez Koše' if all_folders else 'Aktuální složka / příchozí pošta' }}{% if search_meta.get('verified') %} · IMAP {{ 'celkem' if search_meta.get('complete') else 'zatím' }} {{ search_meta.get('remote_total') }} shod{% endif %}</small>
+        {% if search_meta.get('pending') %}<a class="btn" href="{{ url_for('mail_hub',q=search_q,box=selected_box.id if selected_box else none,folder=selected_folder.id if selected_folder else none,scope='all' if all_folders else none,page=search_page) }}">Načíst další výsledky ({{ search_meta.get('pending') }})</a>{% endif %}
+        {% if search_warnings %}<details><summary>Výsledky mohou být neúplné · lokální náhrada</summary>{% for warning in search_warnings %}<p>{{ warning }}</p>{% endfor %}</details>{% endif %}</div>
         {% endif %}
         <div class="ema-mail-action-bar">
           <label class="ema-select-all-label"><input type="checkbox" id="ema-select-all" aria-label="Vybrat zobrazené e-maily"></label>
           <form method="post" action="{{ url_for('bulk_mail_action') }}" id="ema-mail-bulk-form" class="ema-mail-bulk-actions">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            {% if search_q %}<input type="hidden" name="search_q" value="{{ search_q }}"><input type="hidden" name="search_box" value="{{ selected_box.id if selected_box else '' }}">{% endif %}
+            <input type="hidden" name="search_box" value="{{ selected_box.id if selected_box else '' }}">
+            <input type="hidden" name="search_folder" value="{{ selected_folder.id if selected_folder else '' }}">
+            {% if search_q %}<input type="hidden" name="search_q" value="{{ search_q }}"><input type="hidden" name="search_scope" value="{{ 'all' if all_folders else 'current' }}">{% endif %}
             <button class="ema-toolbar-button" name="action" value="trash" type="submit" title="Přesunout vybrané do Koše">♲ Koš</button>
             <button class="ema-toolbar-button" name="action" value="archive" type="submit" title="Archivovat vybrané">▣ Archiv</button>
             <button class="ema-toolbar-button" name="action" value="read" type="submit" title="Označit jako přečtené">✉ Přečtené</button>
@@ -396,8 +403,8 @@
             {% if search_q %}{{ 'Žádné nalezené zprávy.' if not mail_rows else 'Stránka ' ~ search_page }}{% elif not mail_rows %}Načítám zprávy…{% elif initial_has_more %}Další zprávy se načtou automaticky.{% else %}Zobrazeny dostupné zprávy.{% endif %}
           </div>
           {% if search_q %}<nav class="ema-mail-search-pages" aria-label="Stránky výsledků">
-          {% if search_page>1 %}<a class="btn" href="{{ url_for('mail_hub',q=search_q,page=search_page-1,box=selected_box.id if selected_box else none,folder=selected_folder.id if selected_folder else none) }}">Předchozí</a>{% endif %}
-          {% if initial_has_more %}<a class="btn" href="{{ url_for('mail_hub',q=search_q,page=search_page+1,box=selected_box.id if selected_box else none,folder=selected_folder.id if selected_folder else none) }}">Další</a>{% endif %}
+          {% if search_page>1 %}<a class="btn" href="{{ url_for('mail_hub',q=search_q,page=search_page-1,scope='all' if all_folders else none,box=selected_box.id if selected_box else none,folder=selected_folder.id if selected_folder else none) }}">Předchozí</a>{% endif %}
+          {% if initial_has_more %}<a class="btn" href="{{ url_for('mail_hub',q=search_q,page=search_page+1,scope='all' if all_folders else none,box=selected_box.id if selected_box else none,folder=selected_folder.id if selected_folder else none) }}">Další</a>{% endif %}
           </nav>{% endif %}
         </div>
       </section>

@@ -596,19 +596,30 @@ def create_app(test_config=None):
         if len(search_q)>160 or any(ord(c)<32 or ord(c)==127 for c in search_q):
             abort(400)
         search_warnings, search_count = [], 0
+        search_meta = {}
+        all_folders = request.args.get("scope") == "all"
         search_page = request.args.get("page",1,type=int)
         if search_page < 1 or search_page > 10000:
             abort(400)
         if len(search_q)>=2:
             search_boxes = [selected] if selected else [b for b in boxes if b.id not in prefs or prefs[b.id].included]
-            clauses, search_warnings = search_body(g.db, search_boxes, app.config["MAIL_ENCRYPTION_KEY"], search_q)
+            clauses, search_warnings = search_body(g.db, search_boxes, app.config["MAIL_ENCRYPTION_KEY"], search_q,
+                folder_id=selected_folder.id if selected_folder else None, all_folders=all_folders)
+            search_meta=g.db.info.get("mail_search",{})
             if search_warnings:
                 record_mail_incident("mail_search_partial")
+            if all_folders and "allowed" in search_meta:
+                folder_scope=MailFolder.id.in_(search_meta["allowed"])
+            elif selected_folder:
+                folder_scope=MailFolder.id==selected_folder.id
+            else:
+                folder_scope=MailFolder.name=="INBOX"
+            fallback=and_(header_match(search_q),MailFolder.id.not_in(search_meta.get("verified",[])))
             conditions = (MailMessage.mailbox_id.in_([b.id for b in search_boxes]),
                           MailFolder.mailbox_id == MailMessage.mailbox_id,
                           MailMessage.uidvalidity == MailFolder.uidvalidity,
-                          MailMessage.moved.is_(False),
-                          or_(header_match(search_q), *clauses))
+                          MailMessage.moved.is_(False), folder_scope,
+                          or_(fallback, *clauses))
             query = select(MailMessage).join(MailFolder,MailMessage.folder_id==MailFolder.id).where(*conditions).order_by(
                 MailMessage.sent_at.is_(None),MailMessage.sent_at.desc(),MailMessage.id.desc())
             search_count=g.db.scalar(select(func.count(MailMessage.id)).join(MailFolder,MailMessage.folder_id==MailFolder.id).where(*conditions)) or 0
@@ -634,7 +645,8 @@ def create_app(test_config=None):
             mail_state=mail_rows_state(g.db, g.user.id, messages),
             combined_count=len([b for b in boxes if b.id not in prefs or prefs[b.id].included]),
             initial_has_more=initial_has_more, search_q=search_q, search_page=search_page,
-            search_count=search_count, search_warnings=search_warnings,
+            search_count=search_count, search_warnings=search_warnings, search_meta=search_meta,
+            all_folders=all_folders,
             initial_cursor=min((m.uid for m in messages), default=None),
             can_move_ids=syncable_ids,
             is_trash_folder=bool(selected and selected_folder and
@@ -664,12 +676,24 @@ def create_app(test_config=None):
             ids = [b.id for b in boxes if b.id not in prefs or prefs[b.id].included]
         if len(q) < 2:
             return {"results": [], "has_more": False}, 200, {"Cache-Control": "no-store"}
+        folder_id=payload.get("folder")
+        if folder_id is not None:
+            if type(folder_id) is not int:
+                abort(400)
+            folder=g.db.get(MailFolder,folder_id)
+            if not folder or folder.mailbox_id not in ids:
+                abort(403)
+        if payload.get("scope")=="all":
+            allowed=[f.id for f in g.db.scalars(select(MailFolder).where(MailFolder.mailbox_id.in_(ids))) if not is_trash_folder(f)]
+            folder_scope=MailFolder.id.in_(allowed)
+        else:
+            folder_scope=MailFolder.id==folder_id if folder_id is not None else MailFolder.name=="INBOX"
         query = (select(MailMessage, MailFolder.name)
                  .join(MailFolder, MailMessage.folder_id == MailFolder.id)
                  .where(MailMessage.mailbox_id.in_(ids),
                         MailFolder.mailbox_id == MailMessage.mailbox_id,
                         MailMessage.uidvalidity == MailFolder.uidvalidity,
-                        MailMessage.moved.is_(False),
+                        MailMessage.moved.is_(False), folder_scope,
                         header_match(q))
                  .order_by(MailMessage.sent_at.is_(None), MailMessage.sent_at.desc(),
                            MailMessage.id.desc()).limit(31))
@@ -725,6 +749,8 @@ def create_app(test_config=None):
             "has_more": page["has_more"], "next_cursor": page["cursor"],
             "folders": [{"id": f.id, "name": folder_names[f.id]} for f in available_folders(g.db, box)],
             "server_total": page["server_total"],
+            "server_inbox_total": box.server_message_count if box.server_counts_at else None,
+            "server_unread": box.server_unread_count if box.server_counts_at else None,
             "indexed_count": list(mailbox_counts(g.db, g.user.id, [box]).get(box.id, (0, 0))),
         }
 
@@ -778,7 +804,8 @@ def create_app(test_config=None):
             return {"error": str(ex), "box_id": box.id}, 422
         unread, indexed = mailbox_counts(g.db, g.user.id, [box]).get(box.id, (0, 0))
         return {"box_id": box.id, "unread": unread, "indexed": indexed,
-                "server_total": page["server_total"], "refreshed": len(page["uids"])}
+                "server_total": page["server_total"], "server_unread":page.get("server_unread"),
+                "removed_ids":page.get("removed_ids",[]),"refreshed": len(page["uids"])}
 
     @app.get("/mail/aggregate/page")
     @login_required
@@ -1135,6 +1162,10 @@ def create_app(test_config=None):
             if json_mode:
                 return {"ok": False, "error": str(ex)}, 409
             flash(str(ex), "error")
+        q=field("search_q",160)
+        if q:
+            sb,sf=positive_id("search_box"),positive_id("search_folder")
+            return redirect(url_for("mail_hub",q=q,box=sb,folder=sf if sb else None,scope="all" if field("search_scope",10)=="all" else None))
         return redirect(url_for("mail_hub", box=box.id, folder=msg.folder_id))
 
     @app.post("/mail/bulk")
@@ -1171,7 +1202,7 @@ def create_app(test_config=None):
         groups = {}
         for msg in messages:
             groups.setdefault((msg.mailbox_id, msg.folder_id), []).append(msg)
-        done, failed, reasons, pending_cleanup = 0, 0, [], []
+        done, failed, skipped, reasons, pending_cleanup = 0, 0, 0, [], []
         for (box_id, source_id), batch in groups.items():
             box = authorized[batch[0].id]
             try:
@@ -1181,6 +1212,10 @@ def create_app(test_config=None):
                     audit("mail.bulk_flags", f"box={box_id},action={action},count={len(batch)}",
                           box.organization_id)
                 else:
+                    destination = g.db.get(MailFolder,folder_id) if action=="move" else special_folder(g.db,box,action)
+                    if destination and destination.id==source_id:
+                        skipped+=len(batch)
+                        continue
                     kw = {"target_folder_id": folder_id} if action == "move" else {}
                     target = move_many_messages(g.db, box, app.config["MAIL_ENCRYPTION_KEY"],
                                                 batch, action, **kw)
@@ -1198,10 +1233,16 @@ def create_app(test_config=None):
         if pending_cleanup:
             detail += (" Originály mohou zůstat označené \Deleted na serveru: "
                        + ", ".join(pending_cleanup[:3]))
+        if skipped:
+            detail+=f" {skipped} zpráv již je v cílové složce; nebyly měněny."
+        if failed:
+            record_mail_incident("mail_bulk_action_unconfirmed")
         flash(f"Server potvrdil {done} změn, {failed} nepotvrzeno." + detail,
               "error" if failed else "warning" if pending_cleanup else "success")
-        q = field("search_q",160)
-        return redirect(url_for("mail_hub",q=q,box=positive_id("search_box")) if q else url_for("mail_hub"))
+        q=field("search_q",160)
+        box_id,source_folder=positive_id("search_box"),positive_id("search_folder")
+        scope="all" if field("search_scope",10)=="all" else None
+        return redirect(url_for("mail_hub",q=q or None,box=box_id,folder=source_folder if box_id else None,scope=scope))
 
     @app.get("/mail/compose")
     @login_required

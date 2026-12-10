@@ -76,9 +76,9 @@
         updateFolders(data.folders);
         const label = document.querySelector('[data-mailbox-count="' + mailbox + '"]');
         if (label && Array.isArray(data.indexed_count)) {
-          label.textContent = data.indexed_count[0] + " nepřečtených / " +
-            data.indexed_count[1] + " načtených" +
-            (data.server_total != null ? " · IMAP celkem " + data.server_total : "");
+          label.textContent = (data.server_inbox_total != null ?
+            (data.server_unread ?? "—") + " nepřečtených · " + data.server_inbox_total + " celkem" :
+            "Počty IMAP neověřeny") + " · " + data.indexed_count[1] + " načteno";
         }
         refreshRequired = false;
       } else offset = Number(data.next_offset) || offset;
@@ -122,12 +122,18 @@
           const result = await response.json();
           if (!response.ok) throw Error(result.error || "IMAP synchronizace selhala");
           updated += 1;
+          for(const id of result.removed_ids || []){
+            if(Number.isInteger(id))container.querySelector('[data-mail-id="'+id+'"]')?.remove();
+          }
+          offset=container.querySelectorAll("[data-mail-id]").length;
           const countLabel = document.querySelector('[data-mailbox-count="' + id + '"]');
           if (countLabel) {
-            countLabel.textContent = result.unread + " nepřečtených · " + result.indexed +
-              " v přehledu" + (result.server_total != null ? " · IMAP " + result.server_total : "");
+            countLabel.textContent = (result.server_unread ?? "—") + " nepřečtených · " +
+              result.server_total + " celkem · " + result.indexed + " načteno";
           }
         } catch (error) {
+          const label=document.querySelector('[data-mailbox-count="'+id+'"]');
+          if(label)label.textContent="Počty IMAP neověřeny";
           errors.push("Schránka " + id + ": " + (error.message || "chyba synchronizace"));
         }
       }

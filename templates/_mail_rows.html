@@ -24,11 +24,13 @@
     <form method="post" action="{{ url_for('mail_quick_move', mail_id=m.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="archive">
+      {% if search_q|default('') %}<input type="hidden" name="search_q" value="{{ search_q }}"><input type="hidden" name="search_box" value="{{ selected_box.id if selected_box else '' }}"><input type="hidden" name="search_folder" value="{{ selected_folder.id if selected_folder else '' }}"><input type="hidden" name="search_scope" value="{{ 'all' if all_folders else 'current' }}">{% endif %}
       <button class="ema-mail-icon" type="submit" title="Archivovat na serveru">▣</button>
     </form>
     <form method="post" action="{{ url_for('mail_quick_move', mail_id=m.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="trash">
+      {% if search_q|default('') %}<input type="hidden" name="search_q" value="{{ search_q }}"><input type="hidden" name="search_box" value="{{ selected_box.id if selected_box else '' }}"><input type="hidden" name="search_folder" value="{{ selected_folder.id if selected_folder else '' }}"><input type="hidden" name="search_scope" value="{{ 'all' if all_folders else 'current' }}">{% endif %}
       <button class="ema-mail-icon ema-mail-trash" type="submit" title="Přesunout do Koše">🗑</button>
     </form>
     {% endif %}
