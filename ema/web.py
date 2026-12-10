@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .mail_compose import clean_signature, original_reply_quote, outgoing_parts
-from .mail_service import MailError, encrypt_password, preview_message, download_message_attachment, send_plain, send_composed, validate_recipients, sync_inbox, validate_mail_host, verify_imap_connection, verify_smtp_connection
+from .mail_service import MailError, decrypt_password, encrypt_password, preview_message, download_message_attachment, send_plain, send_composed, validate_recipients, sync_inbox, validate_mail_host, verify_imap_connection, verify_smtp_connection
 from .mail_folders import (
     PAGE_SIZE, discover_folders, available_folders, ordered_folders, create_server_folder, decode_modified_utf7,
     fetch_folder_page, special_folder, move_message, move_many_messages,
@@ -588,6 +588,48 @@ def create_app(test_config=None):
             is_trash_folder=bool(selected and selected_folder and
                                  is_trash_folder(selected_folder)),
         )
+
+    @app.post("/mail/search")
+    @login_required
+    def mail_search():
+        """Search indexed sender headers independently of the visible page."""
+        payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict) or not isinstance(payload.get("q", ""), str):
+            abort(400)
+        q = payload.get("q", "").strip()
+        if len(q) > 160:
+            abort(400)
+        _, orgs, _ = current_scope()
+        boxes = visible_mailboxes(g.db, g.user.id, orgs)
+        lookup = {b.id: b for b in boxes}
+        selected = payload.get("box")
+        if selected is not None:
+            if type(selected) is not int or selected not in lookup:
+                abort(403)
+            ids = [selected]
+        else:
+            prefs = user_mail_preferences(g.db, g.user.id, boxes)
+            ids = [b.id for b in boxes if b.id not in prefs or prefs[b.id].included]
+        if len(q) < 2:
+            return {"results": [], "has_more": False}, 200, {"Cache-Control": "no-store"}
+        query = (select(MailMessage, MailFolder.name)
+                 .join(MailFolder, MailMessage.folder_id == MailFolder.id)
+                 .where(MailMessage.mailbox_id.in_(ids),
+                        MailFolder.mailbox_id == MailMessage.mailbox_id,
+                        MailMessage.uidvalidity == MailFolder.uidvalidity,
+                        MailMessage.moved.is_(False),
+                        func.lower(MailMessage.sender).contains(q.lower(), autoescape=True))
+                 .order_by(MailMessage.sent_at.is_(None), MailMessage.sent_at.desc(),
+                           MailMessage.id.desc()).limit(31))
+        rows = g.db.execute(query).all()
+        results = [{"sender": m.sender, "subject": m.subject or "(bez předmětu)",
+                    "date": m.sent_at.strftime("%d.%m.%Y %H:%M") if m.sent_at else "",
+                    "mailbox": lookup[m.mailbox_id].label,
+                    "folder": decode_modified_utf7(folder),
+                    "url": url_for("mail_detail", org_id=lookup[m.mailbox_id].organization_id,
+                                   message_id=m.id, folder=m.folder_id)}
+                   for m, folder in rows[:30]]
+        return {"results": results, "has_more": len(rows) > 30}, 200, {"Cache-Control": "no-store"}
 
     @app.post("/mail/<int:box_id>/page")
     @login_required
@@ -3064,6 +3106,38 @@ def create_app(test_config=None):
                 raise click.ClickException("Některé zdroje selhaly. Detaily jsou v CRM.")
         finally:
             db.close()
+
+    @app.cli.command("check-mail-credentials")
+    def check_mail_credentials():
+        """Read-only diagnostic; never output any credential or key."""
+        key = app.config["MAIL_ENCRYPTION_KEY"]
+        if not key:
+            click.echo("MAIL_ENCRYPTION_KEY: missing")
+            return
+        from cryptography.fernet import Fernet
+        try:
+            Fernet(key.encode("ascii"))
+        except (ValueError, UnicodeError):
+            click.echo("MAIL_ENCRYPTION_KEY: invalid format")
+            return
+        click.echo("MAIL_ENCRYPTION_KEY: valid format")
+        with SessionLocal() as db:
+            for box in db.scalars(select(Mailbox).order_by(Mailbox.id)):
+                try:
+                    decrypt_password(box.credential, key)
+                    status = "decrypt OK"
+                except Exception:
+                    status = "decrypt FAILED"
+                click.echo(f"Mailbox #{box.id}: {status}")
+            if inspect(db.get_bind()).has_table("ai_engine_connections"):
+                row = db.get(AIEngineConnection, 1)
+                if row is not None:
+                    try:
+                        reveal_connector_key(row, key)
+                        status = "decrypt OK"
+                    except Exception:
+                        status = "decrypt FAILED"
+                    click.echo(f"Engine connector: {status}")
 
     @app.cli.command("sync-mailboxes")
     @click.option("--limit", default=20, type=int)

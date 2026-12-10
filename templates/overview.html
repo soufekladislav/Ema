@@ -45,9 +45,6 @@
       </form>
     </details>
   </div>
-  <div class="card panel"><h3>Fresh Key</h3><p class="small muted">Propoj existující účet Emy s AI Engine. Přihlaš se do svého centrálního účtu a potvrď vazbu; nesdílí se hesla ani nevytváří další uživatel.</p>
-    <form method="post" action="{{ url_for('fresh_key_link') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn primary">Propojit účet přes Fresh Key</button></form>
-  </div>
   {% if not eligible_orgs %}
   <div class="ema-onboarding card panel"><span class="eyebrow">PRVNÍ KROK</span><h2>Založ první firmu</h2><p>Tvůj účet je aktivní, ale zatím není přiřazen k žádné firmě. Založením firmy získáš pracovní prostor pro projekty a poštovní schránky.</p></div>
   {% endif %}
@@ -204,6 +201,13 @@
       <button class="btn ema-folder-drawer-toggle" id="ema-folder-drawer-toggle" type="button" aria-expanded="false" aria-controls="ema-mail-folder-pane">☰ Schránky</button>
       <a class="btn primary ema-compose-big" href="{{ url_for('compose_mail') }}">✎ Napsat e-mail</a>
       <strong class="ema-mail-current-label">{{ folder_names.get(selected_folder.id, 'Doručené') if selected_folder else 'Všechny příchozí' }}</strong>
+      <div class="ema-mail-search" id="ema-mail-search" data-url="{{ url_for('mail_search') }}" data-csrf="{{ csrf_token() }}" data-box="{{ selected_box.id if selected_box else '' }}">
+        <input type="search" placeholder="Vyhledat odesílatele…" aria-label="Vyhledat odesílatele podle jména nebo e-mailu" aria-controls="ema-mail-search-results" aria-expanded="false" autocomplete="off" maxlength="160">
+        <div class="ema-mail-search-results" id="ema-mail-search-results" hidden>
+          <div class="ema-mail-search-status" role="status" aria-live="polite"></div>
+          <div class="ema-mail-search-items"></div>
+        </div>
+      </div>
       <span class="ema-mail-selection-summary" id="ema-mail-selection-summary" aria-live="polite"></span>
       {% if selected_box and selected_folder and selected_box.id in syncable_ids %}
       <form method="post" action="{{ url_for('mail_refresh_50', box_id=selected_box.id) }}" class="ema-mail-refresh-form">
