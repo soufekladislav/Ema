@@ -17,3 +17,9 @@ jobs:
       - run: python -m py_compile ema/fresh_feedback.py ema/web.py
       - run: python tests/test_fresh_feedback_host.py
       - run: node --check static/fresh-feedback.js
+      - run: node --check static/fresh-form-v1.js
+      - name: Fresh Form browser contract
+        run: |
+          CHROME="$(command -v google-chrome || command -v chromium)"
+          "$CHROME" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=3000 --dump-dom "file://$PWD/tests/fresh-form-browser.html" > /tmp/ema-fresh-form.html
+          grep -q 'id="result" data-result="pass"' /tmp/ema-fresh-form.html
