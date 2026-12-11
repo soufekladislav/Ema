@@ -3275,6 +3275,18 @@ def create_app(test_config=None):
         finally:
             db.close()
 
+    @app.cli.command("ops-export")
+    @click.option("--apply",is_flag=True,help="Write the private atomic operational manifest.")
+    @click.option("--environment",type=click.Choice(["production","staging"]),required=True)
+    def ops_export(apply, environment):
+        from .operational_manifest import build, write
+        root=Path(__file__).resolve().parent.parent
+        with SessionLocal() as db:
+            report=build(db,root,app.config,environment,check_feedback=True)
+        if apply:
+            write(root,report)
+        click.echo(json.dumps(report,ensure_ascii=False,indent=2))
+
     @app.cli.command("ops-record-deploy")
     @click.option("--label", default="", type=str)
     def ops_record_deploy(label):
