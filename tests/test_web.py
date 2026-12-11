@@ -173,5 +173,5 @@ def test_dashboard_without_legacy_chat_and_central_opt_in(client):
     assert client.get("/assistant/threads").status_code==404
     assert client.post("/assistant/api/message",data={"csrf_token":csrf(client)}).status_code==404
     client.application.config.update(EMA_FRESH_CHAT_ENABLED=True,EMA_FRESH_CHAT_SECRET="x"*48,EMA_FRESH_CHAT_USER_IDS="")
-    assert b"data-fresh-chat-host" in client.get("/").data
-    assert b'data-page="home"' in client.get("/").data
+    assert b"data-fw-chat" in client.get("/").data
+    assert b'data-module="home"' in client.get("/").data

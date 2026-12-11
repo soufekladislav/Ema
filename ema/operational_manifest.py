@@ -127,7 +127,7 @@ def build(db, root, config, environment, check_feedback=True):
               "fresh-feedback":("ema/fresh_feedback.py","static/ema-menu-ux-v11.css","templates/fresh_feedback.html"),
               "fresh-typography":("static/fresh-typography-v1.css","static/ema-menu-ux-v11.css"),
               "fresh-search-filter":("static/mail-search.js","static/mail-search.css"),
-              "fresh-chat-host":("ema/fresh_integration.py","static/ema-fresh-chat.js"),
+              "fresh-chat-host":("ema/fresh_integration.py","static/library/fresh-widgets/v1/widgets.js"),
               "fresh-operational-manifest":("ema/operational_manifest.py",)}
     standards={k:v for k,v in standards.items() if all((Path(root)/p).is_file() for p in required[k])}
     return {"schema":"fresh.app.operations.v1","app":"ema","version":"1.1.1",
