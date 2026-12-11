@@ -8,6 +8,11 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     "ema/fresh_feedback.py",
+    "ema/ops.py",
+    "ema/operational_manifest.py",
+    "templates/login.html",
+    "static/fresh-form-v1.js",
+    "static/fresh-form-v1.css",
     "ema/web.py",
     "templates/base.html",
     "templates/app.html",
@@ -17,7 +22,7 @@ FILES = (
     "static/fresh-feedback.css",
     "static/fresh-feedback-page.css",
 )
-BASE = "e54944aa390e209d2c1a649cacb316e6942f9407"
+BASE = "e3b9071d39616477bb3183abf7b04af461d5cf6e"
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
 def sha(data):
@@ -26,7 +31,7 @@ def sha(data):
 def main():
     out = ROOT / "download"
     out.mkdir(exist_ok=True)
-    archive = out / "ema-fresh-feedback-v1.1.zip"
+    archive = out / "ema-fresh-standards-v1.1.1.zip"
     source_commit = git("rev-parse", "HEAD").decode().strip()
     files = {}
     for name in FILES:
@@ -34,12 +39,12 @@ def main():
         assert data == git("show", f"HEAD:{name}"), f"Uncommitted source: {name}"
         if name.endswith(".py"):
             compile(data, name, "exec")
-        base_sha = sha(git("show", f"{BASE}:{name}")) if name != "static/ema-menu-ux-v11.css" else None
+        base_sha = sha(git("show", f"{BASE}:{name}")) if name not in ("ema/operational_manifest.py","static/fresh-form-v1.js","static/fresh-form-v1.css") else None
         files[name] = {"sha256": sha(data), "previous_sha256": base_sha}
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         for name in FILES:
             z.write(ROOT / name, name)
-    manifest = {"version": "1.1.0", "kind": "fresh-feedback-source-overlay", "archive": archive.name,
+    manifest = {"version": "1.1.1", "kind": "fresh-standards-source-overlay", "archive": archive.name,
                 "source_commit": source_commit, "previous_source_commit": BASE,
                 "sha256": sha(archive.read_bytes()), "database_migration": False, "files": files}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
