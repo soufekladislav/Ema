@@ -7,14 +7,14 @@
       <span class="ema-task-field-value">{{ display }}</span>
       <span class="ema-task-pencil" aria-hidden="true">✎</span>
     </summary>
-    <form method="post" class="ema-task-field-form" action="{{ url_for('update_task_field_hub', task_id=t.id) }}">
+    <form data-form-edit method="post" class="ema-task-field-form" action="{{ url_for('update_task_field_hub', task_id=t.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="field" value="{{ key }}">
       {% if row_return_project_id %}<input type="hidden" name="return_project" value="{{ row_return_project_id }}">{% endif %}
       {{ caller() }}
       <div class="ema-task-field-submit">
         <button type="submit" class="btn primary small-btn">Uložit {{ label|lower }}</button>
-        <span class="small muted">Klepnutím na řádek výše editor zavřeš.</span>
+        <button class="btn" type="button" data-form-cancel>Zrušit</button>
       </div>
     </form>
   </details>
