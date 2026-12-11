@@ -53,7 +53,11 @@ class FreshFeedbackContract(unittest.TestCase):
             self.assertNotIn('user_id',call.call_args.kwargs['params'])
     def test_customer_dialog_and_admin_navigation_are_separate(self):
         template=(ROOT/'templates/base.html').read_text()
-        self.assertIn('data-feedback-open',template)
+        self.assertIn('data-fw-feedback',template)
+        widget=(ROOT/'static/library/fresh-widgets/v1/widgets.js').read_text()
+        self.assertIn('fw-feedback-tab',widget)
+        self.assertIn('dialog.showModal()',widget)
+        self.assertIn('X-CSRF-Token',widget)
         self.assertIn("url_for('fresh_feedback.send')",template)
         self.assertNotIn('href="/feedback"',template)
         self.assertIn('ema-sidebar-work',template)

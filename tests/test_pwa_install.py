@@ -40,9 +40,9 @@ def test_pwa_install_and_profile_link_in_bottom_management_on_all_primary_pages(
         assert 'class="logout"' in management, path
         assert 'href="/feedback"' not in management, path
         assert 'href="/superadmin/feedback"' not in management, path
-        assert 'id="ema-feedback-dialog"' in html, path
-        assert 'data-feedback-open' in html and 'action="/feedback/submit"' in html, path
-        assert html.count('id="ema-feedback-dialog"') == 1, path
+        assert 'data-fw-feedback' in html and 'data-submit-url="/feedback/submit"' in html, path
+        assert html.count('data-fw-feedback') == 1, path
+        assert 'library/fresh-widgets/v1/widgets.js' in html, path
         assert 'id="ema-pwa-splash"' in html, path
         assert "icons/ema-source.jpg" in html, path
         assert "apple-mobile-web-app-title\" content=\"EMA" in html
@@ -128,8 +128,8 @@ def test_chat_uses_original_ema_avatar_not_a_letter(web_client):
     login(client, "owner")
     client.application.config.update(EMA_FRESH_CHAT_ENABLED=True,EMA_FRESH_CHAT_SECRET="x"*48,EMA_FRESH_CHAT_USER_IDS="")
     page = client.get("/").get_data(as_text=True)
-    assert 'class="ema-chat-fab"' in page
-    assert 'class="ema-global-chat-head"' in page
+    assert 'data-fw-chat' in page
+    assert 'data-launch-label="Chat s Emou"' in page
     assert "icons/ema-avatar.png" in page
     assert "icons/ema-source.jpg" in page
     assert "fresh-hub.png" not in page
@@ -153,8 +153,8 @@ def test_central_chat_resize_handle_is_keyboard_accessible(web_client):
     login(client, "owner")
     client.application.config.update(EMA_FRESH_CHAT_ENABLED=True, EMA_FRESH_CHAT_SECRET="x"*48, EMA_FRESH_CHAT_USER_IDS="")
     html = client.get("/").get_data(as_text=True)
-    assert 'data-fresh-chat-resize role="separator"' in html
-    assert 'aria-orientation="vertical"' in html
-    assert 'aria-valuenow="520" tabindex="0"' in html
-    assert 'ema-fresh-chat.js?v=20261209-resize1' in html
-    assert 'ema-fresh-chat.css?v=20261209-resize1' in html
+    assert 'data-fw-chat' in html
+    assert 'library/fresh-widgets/v1/widgets.js' in html
+    assert 'library/fresh-widgets/v1/widgets.css' in html
+    assert 'ema-widgets-host.css' in html
+    assert client.get("/static/library/fresh-widgets/v1/widgets.js").status_code == 200

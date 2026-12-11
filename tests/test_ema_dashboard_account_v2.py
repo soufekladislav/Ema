@@ -19,14 +19,14 @@ def test_dashboard_is_home_and_chat_remains_in_global_drawer(web_client):
     html = result.get_data(as_text=True)
     assert "Pracovní nástěnka" in html
     assert "Nejbližší úkoly" in html
-    assert 'data-fresh-chat-host' in html
-    assert 'data-page="home"' in html
+    assert 'data-fw-chat' in html
+    assert 'data-module="home"' in html
     assert "ema-assistant-chat" not in html  # no second full-page chat
-    assert 'data-fresh-chat-open' in html
+    assert 'data-grant-url="/chat/bootstrap"' in html
     detail = client.get(f"/project/{client.application.ids['project']}").get_data(as_text=True)
-    assert 'data-page="project_detail"' in detail
+    assert 'data-module="project_detail"' in detail
     assert f'data-project="{client.application.ids["project"]}"' in detail
-    assert 'data-page="mail_hub"' in client.get("/mail").get_data(as_text=True)
+    assert 'data-module="mail_hub"' in client.get("/mail").get_data(as_text=True)
 
 
 def test_logged_in_user_can_change_display_name_only_for_self(web_client):

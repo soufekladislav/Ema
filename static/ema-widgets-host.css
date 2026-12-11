@@ -1,0 +1,2 @@
+/* Host-only positioning; canonical assets stay unchanged. */
+@media(max-width:760px){.fw-chat-launch{bottom:calc(71px + env(safe-area-inset-bottom,0px))!important}body.ema-appmenu-open .fw-chat-launch,body.ema-appmenu-open .fw-feedback-tab{visibility:hidden}body:has(.fw-chat-panel:not([hidden])) .ema-mobile-bottom-nav{display:none!important}}
