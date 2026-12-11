@@ -8,7 +8,7 @@ from sqlalchemy import inspect, select, func
 from .models import Base, Mailbox, MailboxConnectionCheck, AIEngineConnection, Organization
 from .ops import collect_ops
 from . import fresh_feedback, fresh_integration
-from .ai_connection import reveal_connector_key
+from .ai_connection import reveal_connector_key, verify_connector_key
 
 def utc(value):
     if not value:
@@ -75,13 +75,19 @@ def build(db, root, config, environment, check_feedback=True):
                 if conn and conn.encrypted_key:
                     state=("verified" if conn.verified else "failed") if recent(conn.checked_at,now) else "unverified"
                     integrations["engine"]=evidence(state,conn.checked_at)
-                    if state=="verified":
+                    if conn.verified:
                         try:
                             key=reveal_connector_key(conn,config.get("MAIL_ENCRYPTION_KEY",""))
-                            remote=fresh_integration.central_health(config["EMA_AI_ENGINE_BASE_URL"],key)
-                            integrations["fresh_key"]=evidence("verified" if remote.get("work_enabled") and remote.get("origin_configured") else "partial",now)
+                            verify_connector_key(key,config["EMA_AI_ENGINE_BASE_URL"])
+                            integrations["engine"]=evidence("verified",now)
                         except Exception:
-                            integrations["fresh_key"]=evidence("failed",now)
+                            integrations["engine"]=evidence("failed",now)
+                        else:
+                            try:
+                                remote=fresh_integration.central_health(config["EMA_AI_ENGINE_BASE_URL"],key)
+                                integrations["fresh_key"]=evidence("verified" if remote.get("work_enabled") and remote.get("origin_configured") else "partial",now)
+                            except Exception:
+                                integrations["fresh_key"]=evidence("failed",now)
                 elif not config.get("EMA_AI_ENGINE_API_KEY"):
                     integrations["engine"]=evidence("not_configured")
         except Exception:
