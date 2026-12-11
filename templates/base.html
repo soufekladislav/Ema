@@ -44,8 +44,8 @@
   <script src="{{ url_for('static', filename='mail-folder-order-v1.js') }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='fresh-typography-v1.css', v='20261210') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ema-menu-ux-v11.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='fresh-feedback.css', v='20261210-ux11') }}">
-  <script src="{{ url_for('static', filename='fresh-feedback.js', v='20261210-ux11') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='library/fresh-widgets/v1/widgets.css', v='1.0.0') }}">
+  <script src="{{ url_for('static', filename='library/fresh-widgets/v1/widgets.js', v='1.0.0') }}" defer></script>
 </head>
 <body class="ema-screen-{{ section|default('other') }}">
 {% if me is defined and me %}
@@ -132,30 +132,10 @@
       <span aria-hidden="true">☰</span><small>Více</small>
     </button>
   </nav>
-  <div class="fresh-feedback ema-global-feedback" data-fresh-feedback data-csrf="{{ csrf_token() }}">
-    <button type="button" class="ema-feedback-tab" data-feedback-open aria-haspopup="dialog" aria-controls="ema-feedback-dialog">Zpětná vazba</button>
-    <dialog id="ema-feedback-dialog" aria-labelledby="ema-feedback-title"><form action="{{ url_for('fresh_feedback.send') }}" method="post">
-      <div class="fresh-feedback-title"><strong id="ema-feedback-title">Zpětná vazba</strong><button type="button" data-feedback-close aria-label="Zavřít">×</button></div>
-      <p class="muted small">Našel jsi chybu nebo máš nápad na zlepšení Emy?</p>
-      <label>Typ<select name="category"><option value="bug">Chyba</option><option value="idea">Nápad / zlepšení</option><option value="other">Ostatní</option></select></label>
-      <label>Poznámka<textarea name="message" minlength="5" maxlength="3000" required></textarea></label>
-      <button type="submit" class="btn primary">Odeslat</button><p role="status" aria-live="polite"></p>
-    </form></dialog>
-  </div>
+  <div data-fw-feedback data-csrf="{{ csrf_token() }}" data-submit-url="{{ url_for('fresh_feedback.send') }}"></div>
   {% if fresh_chat_pilot() %}
-  <button type="button" class="ema-chat-fab" data-fresh-chat-open aria-controls="ema-fresh-chat" aria-expanded="false" aria-label="Otevřít chat s Emou">
-    <img src="{{ url_for('static', filename='icons/ema-avatar.png') }}" width="40" height="40" alt=""><span>Chat s Emou</span>
-  </button>
-  <div class="ema-chat-backdrop" data-fresh-chat-backdrop hidden></div>
-  <aside id="ema-fresh-chat" class="ema-global-chat" data-fresh-chat-host data-csrf="{{ csrf_token() }}" data-project="{{ selected_project.id if selected_project else '' }}" data-page="{{ request.endpoint or 'unknown' }}" aria-hidden="true">
-    <div class="ema-chat-resize" data-fresh-chat-resize role="separator" aria-label="Šířka chatu" aria-controls="ema-fresh-chat" aria-orientation="vertical" aria-valuemin="360" aria-valuemax="1000" aria-valuenow="520" tabindex="0" title="Tažením změň šířku, dvojklikem obnov 520 px"></div>
-    <header class="ema-global-chat-head"><div><strong>Ema · asistentka</strong><small>Fresh Chat</small></div><button type="button" data-fresh-chat-close aria-label="Zavřít chat">×</button></header>
-    <div class="ema-fresh-chat-container" data-fresh-chat-container></div>
-    <a class="ema-global-chat-main-link" href="{{ url_for('fresh_integration.legacy_history') }}">Stáhnout původní historii Emy</a>
-  </aside>
-
-  <script src="https://chat.freshcrackers.cz/static/fresh-chat-connector.js?v=0.6.16" defer></script>
-  <script src="{{ url_for('static', filename='ema-fresh-chat.js', v='20261209-resize1') }}" defer></script>
+  <div data-fw-chat data-app-code="ema" data-title="Ema · asistentka" data-launch-label="Chat s Emou" data-avatar="{{ url_for('static', filename='icons/ema-avatar.png') }}" data-grant-url="/chat/bootstrap" data-csrf="{{ csrf_token() }}" data-project="{{ selected_project.id if selected_project else '' }}" data-module="{{ request.endpoint or 'unknown' }}" data-enabled="1" data-footer-url="{{ url_for('fresh_integration.legacy_history') }}" data-footer-label="Stáhnout původní historii Emy"></div>
+  <script src="https://chat.freshcrackers.cz/static/fresh-chat-connector.js?v=0.6.19" defer></script>
   {% endif %}
   <dialog id="ema-install-dialog" class="ema-install-dialog" aria-labelledby="ema-install-heading">
     <div class="ema-install-dialog-head">
