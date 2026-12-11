@@ -1,35 +1,55 @@
 {
-  "version": "1.1.0",
-  "kind": "fresh-feedback-source-overlay",
-  "archive": "ema-fresh-feedback-v1.1.zip",
-  "source_commit": "e3b9071d39616477bb3183abf7b04af461d5cf6e",
-  "previous_source_commit": "e54944aa390e209d2c1a649cacb316e6942f9407",
-  "sha256": "93825bee8ac37d159c11bde6dc1000969c6b5a12bdb4df81c113834c8de0821e",
+  "version": "1.1.1",
+  "kind": "fresh-standards-source-overlay",
+  "archive": "ema-fresh-standards-v1.1.1.zip",
+  "source_commit": "41d434679e6fefdd730c461edc8b0be1910ca8ac",
+  "previous_source_commit": "e3b9071d39616477bb3183abf7b04af461d5cf6e",
+  "sha256": "dda50575118fbf6dce6b5bfb6da9085735f99fad8d29e60c3b25cc2786cd3feb",
   "database_migration": false,
   "files": {
     "ema/fresh_feedback.py": {
       "sha256": "074ea520ec555e0475e2499f7a5628d3b83056e14d304cdbad3b34c52c4bd582",
-      "previous_sha256": "a19a2fbd9a6e7efd6ad53db6ddf8f3381e14ff2e9d6a0fc4a4094579e5aaad4a"
+      "previous_sha256": "074ea520ec555e0475e2499f7a5628d3b83056e14d304cdbad3b34c52c4bd582"
+    },
+    "ema/ops.py": {
+      "sha256": "c39bc74ff3a8f7b16735b6cc4049d2919744eaa5695c1eebe01bcd735d77fb50",
+      "previous_sha256": "f93854546c0bea8069f21228007fe17226e81d4249e5db98ba66e47ceef57a5c"
+    },
+    "ema/operational_manifest.py": {
+      "sha256": "9a45113bea71a4148a5269b47ec5185cbd507e0cdf157a941ec0860391416bdf",
+      "previous_sha256": null
+    },
+    "templates/login.html": {
+      "sha256": "4222cb567ca8b314605b82f83da74732f0ab9dcaa5f3c21b06eb9bbe36e55ada",
+      "previous_sha256": "ce3bf2062831af84d72c0293150223bf9cd5c46cc79128998f8cdf080e13e78f"
+    },
+    "static/fresh-form-v1.js": {
+      "sha256": "61c99cbae6b1818139bb22c497edd16b00a9cc31c2df36346403c023ec36acef",
+      "previous_sha256": null
+    },
+    "static/fresh-form-v1.css": {
+      "sha256": "904f78315a1b39e51765ab6ba860ab175d92b550ebcaaaf5e6242b907e9c82e3",
+      "previous_sha256": null
     },
     "ema/web.py": {
-      "sha256": "4da9717bce7845ff428b2df2dc880a48742c57c751ef6c7a5fde97dfe8275192",
+      "sha256": "2d315a403f5bf5b9934d69be1ae7a47707efe697bd6562c92d793f7fcf9778ff",
       "previous_sha256": "4da9717bce7845ff428b2df2dc880a48742c57c751ef6c7a5fde97dfe8275192"
     },
     "templates/base.html": {
-      "sha256": "d294341d002a1e5f26dd1cd896dc4086739c39e94ab0b6207e94f5e9720ffed6",
-      "previous_sha256": "db5f070de77569ad6eab9dfe66998a5172f732374928c12b692c9ea4a4d0f079"
+      "sha256": "3f17781355cfe8c370f4915b9abce0f6edf645d6ab9a4a7688604b6daa26ecf6",
+      "previous_sha256": "d294341d002a1e5f26dd1cd896dc4086739c39e94ab0b6207e94f5e9720ffed6"
     },
     "templates/app.html": {
-      "sha256": "70508029f592a76f9cfcad586ba698121e885b4229ac5ce834a49e48acb4a976",
-      "previous_sha256": "c5c532af69a445ce83a20f7c443968a55b6d4edcf289cd3792f3b8948f224b1f"
+      "sha256": "05e23b0a74a4c104006ba2a3f71ea791ae609b3729f783fc07439133ef00fb8d",
+      "previous_sha256": "70508029f592a76f9cfcad586ba698121e885b4229ac5ce834a49e48acb4a976"
     },
     "static/ema-menu-ux-v11.css": {
       "sha256": "edb687a5eaabc5e6da5b73bc6a0448140715fdadd807fd00e8300d41847b1ffd",
-      "previous_sha256": null
+      "previous_sha256": "edb687a5eaabc5e6da5b73bc6a0448140715fdadd807fd00e8300d41847b1ffd"
     },
     "templates/fresh_feedback.html": {
       "sha256": "58f7c18a7758efb94bd827b7450cfbd8dcd36b2edf3ccc7e678181c82df0ec31",
-      "previous_sha256": "ee0130ea4edd20e5c73c42d36ad132487f9c62757d579af86242a56ee8e04468"
+      "previous_sha256": "58f7c18a7758efb94bd827b7450cfbd8dcd36b2edf3ccc7e678181c82df0ec31"
     },
     "static/fresh-feedback.js": {
       "sha256": "259a69b86d2ade3a700da1ad1623c27e4e5609688f49e17a720505c94fc279aa",
