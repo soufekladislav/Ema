@@ -96,12 +96,17 @@ def test_password_visibility_is_only_local_dom_behavior(web_client):
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert 'id="ema-login-password"' in html
-    assert 'data-ema-password-toggle' in html
+    assert 'fresh-form-v1.js' in html
+    assert 'fresh-form-v1.css' in html
     assert 'autocomplete="current-password"' in html
-    code = (ROOT / "static" / "ema-account-login-v1.js").read_text()
-    assert 'field.type = shown ? "text" : "password"' in code
+    assert 'type="password"' in html
+    code = (ROOT / "static" / "fresh-form-v1.js").read_text()
+    assert 'input.type="text"' in code
+    assert 'input.type="password"' in code
     assert 'aria-pressed' in code
+    assert 'visibilitychange' in code
     assert "fetch(" not in code
+    assert "localStorage" not in code
 
 
 def test_ema_password_minimum_is_exactly_11_characters(web_client):

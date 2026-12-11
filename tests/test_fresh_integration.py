@@ -11,7 +11,7 @@ def test_host_session_and_revocation(client):
     app.config.update(EMA_FRESH_CHAT_ENABLED=True,EMA_FRESH_CHAT_USER_IDS="1",
         EMA_FRESH_CHAT_SECRET=SECRET,EMA_FRESH_CHAT_HOST_ORIGIN="https://ema.example.cz")
     assert login(client,"alice@example.cz","a-password-12345").status_code==302
-    assert b'data-fw-chat' in client.get("/").data
+    assert b'data-fresh-chat-host' in client.get("/").data
     assert b'data-ema-chat-drawer' not in client.get("/").data
     with patch("ema.fresh_integration.request_grant",return_value={"grant":"one-time"}) as grant:
         result=client.post("/chat/bootstrap",json={"nonce":"n"*32,"context":{"module":"home"}},headers={"X-CSRF-Token":csrf(client)})

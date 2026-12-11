@@ -24,7 +24,6 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='mail-layout-v13.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='mail-final-v13.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ops-console-v1.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='ema-fresh-chat.css', v='20261209-resize1') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ema-account-login-v1.css', v='20261201') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ema-dashboard-v1.css', v='quick-actions-20261201') }}">
   <script src="{{ url_for('static', filename='ema-account-login-v1.js', v='20261201') }}" defer></script>
@@ -44,8 +43,11 @@
   <script src="{{ url_for('static', filename='mail-folder-order-v1.js') }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='fresh-typography-v1.css', v='20261210') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ema-menu-ux-v11.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='fresh-form-v1.css') }}">
+  <script defer src="{{ url_for('static', filename='fresh-form-v1.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='library/fresh-widgets/v1/widgets.css', v='1.0.0') }}">
-  <script src="{{ url_for('static', filename='library/fresh-widgets/v1/widgets.js', v='1.0.0') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='ema-widgets-host.css', v='1.0.0') }}">
+  <script defer src="{{ url_for('static', filename='library/fresh-widgets/v1/widgets.js', v='1.0.0') }}"></script>
 </head>
 <body class="ema-screen-{{ section|default('other') }}">
 {% if me is defined and me %}
