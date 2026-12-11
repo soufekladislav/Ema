@@ -34,3 +34,5 @@ jobs:
           CHROME="$(command -v google-chrome || command -v chromium)"
           "$CHROME" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --window-size=1280,900 --virtual-time-budget=3000 --dump-dom http://127.0.0.1:8765/tests/fresh-widgets-browser.html > /tmp/ema-widgets.html
           grep -q 'id="result" data-result="pass"' /tmp/ema-widgets.html
+
+      - run: node --check static/ema-form-edit.js

@@ -2406,6 +2406,16 @@ def create_app(test_config=None):
         flash("Klient uložen", "success")
         return redirect(url_for("clients", org_id=org_id))
 
+    def crm_form_result(org_id, message, *, field_name=None, status=200):
+        # Only opted-in editors receive structured feedback. Existing HTML
+        # form POSTs and their authorization/CSRF checks remain unchanged.
+        if request.headers.get("X-Fresh-Form") == "1":
+            if status == 200:
+                flash(message, "success")
+            return {"ok": status == 200, "message": message, "field": field_name}, status
+        flash(message, "success" if status == 200 else "error")
+        return redirect(url_for("clients", org_id=org_id))
+
     @app.post("/org/<int:org_id>/clients/<int:company_id>/edit")
     @org_required
     def edit_company(org_id, company_id):
@@ -2418,8 +2428,7 @@ def create_app(test_config=None):
             abort(404)
         name = field("name", 190).strip()
         if not name:
-            flash("Název firmy je nutné zachovat.", "error")
-            return redirect(url_for("clients", org_id=org_id))
+            return crm_form_result(org_id, "Název firmy je nutné zachovat.", field_name="name", status=422)
         company.name = name
         company.ico = field("ico", 32)
         company.email = field("email", 190)
@@ -2427,8 +2436,7 @@ def create_app(test_config=None):
         company.notes = field("notes", 5000)
         audit("crm.company.edit", company.id, org_id)
         g.db.commit()
-        flash("Firma upravena, původní zdroje zůstaly zachované.", "success")
-        return redirect(url_for("clients", org_id=org_id))
+        return crm_form_result(org_id, "Firma upravena, původní zdroje zůstaly zachované.")
 
     @app.post("/org/<int:org_id>/contacts/<int:contact_id>/edit")
     @org_required
@@ -2442,17 +2450,17 @@ def create_app(test_config=None):
             abort(404)
         email = field("email", 190).strip().lower()
         if email and not re.fullmatch(r"[^\s@,;:<>()\[\]]+@[^\s@,;:<>()\[\]]+\.[^\s@,;:<>()\[\]]+", email):
-            flash("Neplatný e-mail nebude uložen jako doručovací. Oprav ho nebo ponech prázdný.", "error")
-            return redirect(url_for("clients", org_id=org_id))
+            return crm_form_result(org_id, "Neplatný e-mail. Oprav ho nebo ponech prázdný.", field_name="email", status=422)
         if email:
             duplicate = g.db.scalar(select(Contact.id).where(
                 Contact.organization_id == org_id,
                 func.lower(Contact.email) == email,
                 Contact.id != contact_id).limit(1))
             if duplicate:
-                flash("E-mail již patří jinému kontaktu; nevytvářím duplicitu.", "error")
-                return redirect(url_for("clients", org_id=org_id))
+                return crm_form_result(org_id, "E-mail již patří jinému kontaktu; nevytvářím duplicitu.", field_name="email", status=409)
         new_company_id = positive_id("company_id")
+        if field("company_id", 20) and not new_company_id:
+            return crm_form_result(org_id, "Neplatná klientská firma.", field_name="company_id", status=422)
         if new_company_id:
             dest = g.db.get(Company, new_company_id)
             if not dest or dest.organization_id != org_id:
@@ -2474,8 +2482,7 @@ def create_app(test_config=None):
                 pass
         audit("crm.contact.edit", contact.id, org_id)
         g.db.commit()
-        flash("Kontakt upraven, zdrojové vazby zachovány.", "success")
-        return redirect(url_for("clients", org_id=org_id))
+        return crm_form_result(org_id, "Kontakt upraven, zdrojové vazby zachovány.")
 
     @app.post("/org/<int:org_id>/contacts")
     @org_required
