@@ -2410,6 +2410,8 @@ def create_app(test_config=None):
         # Only opted-in editors receive structured feedback. Existing HTML
         # form POSTs and their authorization/CSRF checks remain unchanged.
         if request.headers.get("X-Fresh-Form") == "1":
+            if status == 200:
+                flash(message, "success")
             return {"ok": status == 200, "message": message, "field": field_name}, status
         flash(message, "success" if status == 200 else "error")
         return redirect(url_for("clients", org_id=org_id))
