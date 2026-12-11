@@ -48,6 +48,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='library/fresh-widgets/v1/widgets.css', v='1.0.0') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ema-widgets-host.css', v='1.0.0') }}">
   <script defer src="{{ url_for('static', filename='library/fresh-widgets/v1/widgets.js', v='1.0.0') }}"></script>
+  <script defer src="{{ url_for('static', filename='ema-form-edit.js', v='1') }}"></script>
 </head>
 <body class="ema-screen-{{ section|default('other') }}">
 {% if me is defined and me %}
