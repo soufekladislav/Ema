@@ -28,21 +28,23 @@
   <div class="card panel ema-my-profile" id="ema-my-profile">
     <div class="ema-card-head"><h3>Můj profil</h3><span class="status">{{ me.email }}</span></div>
     <p class="small muted">Přihlašovací e-mail zůstává stejný. Zobrazované jméno se používá v aplikaci.</p>
-    <form method="post" action="{{ url_for('update_my_profile') }}" class="formstack">
+    <form data-form-edit method="post" action="{{ url_for('update_my_profile') }}" class="formstack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>Zobrazované jméno<input type="text" name="name" value="{{ me.name }}" minlength="2" maxlength="120" required autocomplete="name"></label>
       <button class="btn primary" type="submit">Uložit jméno</button>
-    </form>
+      <button class="btn" type="button" data-form-cancel>Zrušit</button>
+            </form>
     <details class="ema-password-settings">
       <summary>Změnit přihlašovací heslo</summary>
-      <form method="post" action="{{ url_for('change_my_password') }}" class="formstack">
+      <form data-form-edit method="post" action="{{ url_for('change_my_password') }}" class="formstack">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>Současné heslo<input type="password" name="current_password" required autocomplete="current-password"></label>
         <label>Nové heslo<input type="password" name="new_password" minlength="11" maxlength="128" required autocomplete="new-password"></label>
         <label>Potvrdit nové heslo<input type="password" name="confirm_password" minlength="11" maxlength="128" required autocomplete="new-password"></label>
         <p class="small muted">Minimálně 11 znaků. Po uložení budeš z bezpečnostních důvodů odhlášen.</p>
         <button class="btn primary" type="submit">Změnit heslo</button>
-      </form>
+        <button class="btn" type="button" data-form-cancel>Zrušit</button>
+            </form>
     </details>
   </div>
   {% if not eligible_orgs %}
@@ -199,7 +201,7 @@
   </div>
   {% if can_edit_project %}
   <details class="card panel ema-project-settings"><summary>Upravit informace o projektu</summary>
-    <form class="formstack" method="post" action="{{ url_for('edit_project_details', project_id=project.id) }}">
+    <form data-form-edit class="formstack" method="post" action="{{ url_for('edit_project_details', project_id=project.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>Název projektu<input name="name" maxlength="190" value="{{ project.name }}" required></label>
       <label>Popis projektu<textarea name="description" maxlength="5000" rows="4">{{ project.description or '' }}</textarea></label>
@@ -209,12 +211,13 @@
         {% endfor %}
       </select></label>
       <button class="btn primary" type="submit">Uložit projekt</button>
-    </form>
+      <button class="btn" type="button" data-form-cancel>Zrušit</button>
+            </form>
   </details>
   {% endif %}
   {% if can_manage %}
   <details class="card panel ema-project-settings"><summary>Správa projektu a přístupů</summary>
-    <form class="formstack" method="post" action="{{ url_for('change_project_status', project_id=project.id) }}">
+    <form data-form-edit class="formstack" method="post" action="{{ url_for('change_project_status', project_id=project.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>Stav projektu<select name="status">
         {% for val, lbl in [('planning','Plánování'),('active','Aktivní'),('paused','Pozastaveno'),('completed','Dokončeno')] %}
@@ -222,7 +225,8 @@
         {% endfor %}
       </select></label>
       <button class="btn" type="submit">Uložit stav</button>
-    </form>
+      <button class="btn" type="button" data-form-cancel>Zrušit</button>
+            </form>
     <h3>Sdílet projekt</h3>
     <p class="small muted">Přístup do projektu automaticky neuděluje právo číst firemní e-maily nebo CRM.</p>
     {% for grant, person in project_members %}
@@ -587,7 +591,7 @@
       {% for c in contacts %}<tr>
         <td>{{ c.name }}
           <details class="ema-crm-edit"><summary>Upravit</summary>
-            <form class="formstack" method="post" action="{{ url_for('edit_contact', org_id=c.organization_id, contact_id=c.id) }}">
+            <form data-form-edit data-form-crm class="formstack" method="post" action="{{ url_for('edit_contact', org_id=c.organization_id, contact_id=c.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <label>Jméno<input name="name" value="{{ c.name }}" maxlength="190"></label>
               <label>E-mail<input name="email" type="email" value="{{ c.email or '' }}" maxlength="190"></label>
@@ -598,6 +602,7 @@
                 {% endif %}{% endfor %}
               </select></label>
               <button class="btn primary" type="submit">Uložit</button>
+              <button class="btn" type="button" data-form-cancel>Zrušit</button><p role="status" aria-live="polite" data-form-status></p>
             </form>
           </details>
         </td><td>{% if c.id in crm_email_review_ids %}<span class="ema-crm-origin" title="Původní neplatná hodnota je uložená pouze k revizi; nelze na ni odesílat.">E-mail k ověření</span>{% else %}{{ c.email or '—' }}{% endif %}</td><td>{{ c.phone or '—' }}</td>
