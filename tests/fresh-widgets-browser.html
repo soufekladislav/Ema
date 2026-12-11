@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../static/library/fresh-widgets/v1/widgets.css"><script defer src="../static/library/fresh-widgets/v1/widgets.js"></script>
+<div data-fw-feedback data-csrf="test-csrf" data-submit-url="/feedback/submit"></div>
+<div data-fw-chat data-app-code="ema" data-title="Ema" data-launch-label="Chat s Emou" data-avatar="/static/icons/ema-avatar.png" data-grant-url="/chat/bootstrap" data-csrf="test-csrf" data-project="42" data-module="project_detail" data-enabled="1"></div><p id="result">pending</p>
+<script>
+document.addEventListener("DOMContentLoaded",async()=>{
+ const assert=(v,m)=>{if(!v)throw Error(m)};
+ try{
+ let mounted=null,destroyed=0,requests=[];
+ window.FreshChatConnector={mount(opts){mounted=opts;return {destroy(){destroyed++}}}};
+ window.fetch=async(url,opts)=>{requests.push({url,opts});return {ok:true,json:async()=>({ok:true})}};
+ const launcher=document.querySelector(".fw-chat-launch"),panel=document.querySelector(".fw-chat-panel"),handle=document.querySelector(".fw-chat-resize");
+ assert(launcher&&panel.hidden,"closed initially");launcher.click();
+ assert(!panel.hidden&&mounted.appCode==="ema"&&mounted.context.project_id==="42"&&mounted.context.module==="project_detail"&&mounted.csrfHeaders["X-CSRF-Token"]==="test-csrf","context");
+ assert(handle.getAttribute("role")==="separator"&&handle.tabIndex===0&&handle.getAttribute("aria-valuenow")==="520","resize a11y");
+ handle.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}));assert(handle.getAttribute("aria-valuenow")==="540","keyboard resize");
+ document.querySelector("#fresh-widget-chat-close").click();assert(panel.hidden&&destroyed===1,"close and destroy");
+ document.querySelector(".fw-feedback-tab").click();const dialog=document.querySelector(".fw-feedback dialog");assert(dialog.open,"feedback independent");
+ dialog.querySelector("textarea").value="Testovaci podnet";dialog.querySelector("form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+ await new Promise(r=>setTimeout(r,50));
+ assert(requests.length===1&&requests[0].url==="/feedback/submit"&&requests[0].opts.headers["X-CSRF-Token"]==="test-csrf","feedback transport");
+ assert(JSON.parse(requests[0].opts.body).message==="Testovaci podnet"&&dialog.querySelector("textarea").value==="","success");
+ document.querySelector("#result").setAttribute("data-result","pass");
+ }catch(e){document.querySelector("#result").textContent=e.message;}
+});
+</script>
