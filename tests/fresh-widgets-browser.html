@@ -2,7 +2,7 @@
 <div data-fw-feedback data-csrf="test-csrf" data-submit-url="/feedback/submit"></div>
 <div data-fw-chat data-app-code="ema" data-title="Ema" data-launch-label="Chat s Emou" data-avatar="/static/icons/ema-avatar.png" data-grant-url="/chat/bootstrap" data-csrf="test-csrf" data-project="42" data-module="project_detail" data-enabled="1"></div><p id="result">pending</p>
 <script>
-document.addEventListener("DOMContentLoaded",async()=>{
+window.addEventListener("load",async()=>{
  const assert=(v,m)=>{if(!v)throw Error(m)};
  try{
  let mounted=null,destroyed=0,requests=[];
