@@ -46,6 +46,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='ema-menu-ux-v11.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='fresh-feedback.css', v='20261210-ux11') }}">
   <script src="{{ url_for('static', filename='fresh-feedback.js', v='20261210-ux11') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='fresh-form-v1.css') }}">
+  <script defer src="{{ url_for('static', filename='fresh-form-v1.js') }}"></script>
 </head>
 <body class="ema-screen-{{ section|default('other') }}">
 {% if me is defined and me %}

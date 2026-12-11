@@ -1,0 +1,33 @@
+<!doctype html><html lang="cs"><meta charset="utf-8"><title>Fresh Form browser test</title>
+<link rel="stylesheet" href="../static/fresh-form-v1.css">
+<script defer src="../static/fresh-form-v1.js"></script>
+<form id="test"><label>Login<input id="login" type="password"></label><label>Mailbox<input id="mail" type="password"></label><label>Key<input id="key" type="password"></label><input id="preloaded" type="password" value="dummy-preloaded"></form>
+<p id="result">pending</p>
+<script>
+document.addEventListener("DOMContentLoaded",()=>{
+ const check=(condition,message)=>{if(!condition)throw Error(message);};
+ try{
+  const form=document.querySelector("#test");
+  const fields=["login","mail","key"].map(id=>document.getElementById(id));
+  check(form.querySelectorAll(".fresh-secret-toggle").length===3,"exactly one eye per empty field");
+  for(const field of fields){
+    field.value="dummy-typed";
+    const toggle=field.parentElement.querySelector("button");
+    check(toggle.type==="button"&&toggle.getAttribute("aria-controls")===field.id,"accessible button");
+    toggle.click();check(field.type==="text"&&toggle.getAttribute("aria-pressed")==="true","show");
+    toggle.click();check(field.type==="password","hide");
+    toggle.click();
+  }
+  form.dispatchEvent(new Event("submit",{cancelable:true,bubbles:true}));
+  check(fields.every(f=>f.type==="password"),"hide on submission");
+  check(fields.every(f=>f.value==="dummy-typed"),"preserve entered value");
+  fields[0].parentElement.querySelector("button").click();
+  Object.defineProperty(document,"hidden",{configurable:true,value:true});
+  document.dispatchEvent(new Event("visibilitychange"));
+  check(fields[0].type==="password","hide on lost visibility");
+  check(document.querySelector("#preloaded").type==="password","never reveal preloaded input");
+  document.querySelector("#result").setAttribute("data-result","pass");
+  document.querySelector("#result").textContent="pass";
+ }catch(e){document.querySelector("#result").textContent=e.message;}
+});
+</script></html>

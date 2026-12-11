@@ -25,18 +25,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label>E-mail<input name="email" type="email" required autofocus autocomplete="username" maxlength="190"></label>
             <label for="ema-login-password">Heslo</label>
-            <div class="ema-password-wrap">
-              <input id="ema-login-password" name="password" type="password" required autocomplete="current-password">
-              <button type="button" class="ema-password-toggle" data-ema-password-toggle
-                      aria-controls="ema-login-password" aria-label="Zobrazit heslo" aria-pressed="false"
-                      title="Zobrazit nebo skrýt heslo">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-                     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/>
-                  <circle cx="12" cy="12" r="3"/>
-                </svg>
-              </button>
-            </div>
+            <input id="ema-login-password" name="password" type="password" required autocomplete="current-password">
             <button class="ema-login-btn" type="submit">Přihlásit se</button>
           </form>
           <p class="ema-login-note">Přístup do testovací aplikace přiděluje administrátor.</p>
